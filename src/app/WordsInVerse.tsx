@@ -58,8 +58,8 @@ export function WordsInVerse({
         </div>
       </div>
 
-      {state === "loading" && <p className="card px-4 py-4 font-text text-base text-ink-300">Loading the words in {label}…</p>}
-      {state === "failed" && <p className="card px-4 py-4 font-text text-base text-bad-fg">{failure}</p>}
+      {state === "loading" && <p role="status" className="card px-4 py-4 font-text text-base text-ink-300">Loading the words in {label}…</p>}
+      {state === "failed" && <p role="status" className="card px-4 py-4 font-text text-base text-bad-fg">{failure}</p>}
       {state === "ready" && rows.length === 0 && <p className="card px-4 py-4 font-text text-base text-ink-300">No words listed for {label}.</p>}
 
       {state === "ready" &&

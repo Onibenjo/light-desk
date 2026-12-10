@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { wordHeader, wordLabel, wordParts, wordOnly } from "../src/lib/wordFormat";
+import { wordHeader, wordLabel, wordParts, wordOnly, cardCopy } from "../src/lib/wordFormat";
 import type { Word } from "../src/lib/wordTypes";
 
 const agape: Word = { id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agapē", strongs: "agápē", meaning: "love, i.e. affection or benevolence", kjv: "love, charity", count: 116 };
@@ -37,5 +37,23 @@ describe("word post", () => {
     const parts = wordParts({ ...agape, meaning: "x".repeat(500) }, { max: 200 });
     for (const p of parts) expect(p.length).toBeLessThanOrEqual(200);
     expect(parts.map((p) => p.split("\n")[2]).join("")).toBe("x".repeat(500));
+  });
+});
+
+describe("cardCopy", () => {
+  const w = { id: "G26", lang: "Greek" as const, script: "ἀγάπη", translit: "agapē", strongs: "agape", meaning: "love", kjv: "", count: 1 };
+  it("carries the reference in the whole post, the word only, and the log", () => {
+    for (const only of [false, true]) {
+      const c = cardCopy(w, { reference: "John 3:16", only });
+      expect(c.text.split("\n")[1]).toContain("John 3:16");
+      expect(c.meta.reference).toBe("John 3:16");
+    }
+  });
+  it("carries none without one", () => {
+    for (const only of [false, true]) {
+      const c = cardCopy(w, { only });
+      expect(c.text).not.toContain("John");
+      expect(c.meta).not.toHaveProperty("reference");
+    }
   });
 });

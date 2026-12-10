@@ -25,7 +25,7 @@ export function panelPage(rows: PanelRow[], page: number): { rows: PanelRow[]; p
 
 /** The verses a result covers: verseStart..verseEnd, or 1..last for a whole chapter (verseStart 0). */
 export function verseSpan(ref: { verseStart: number; verseEnd: number }, lastVerse: number): { first: number; last: number } {
-  if (ref.verseStart === 0) return { first: 1, last: lastVerse };
+  if (ref.verseStart === 0) return { first: 1, last: Math.max(1, lastVerse) };
   return { first: ref.verseStart, last: Math.max(ref.verseStart, ref.verseEnd) };
 }
 

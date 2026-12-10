@@ -39,6 +39,10 @@ describe("verseSpan and stepVerse", () => {
   });
 });
 
+describe("verseSpan of an empty chapter", () => {
+  it("never ends before it starts", () => expect(verseSpan({ verseStart: 0, verseEnd: 0 }, 0)).toEqual({ first: 1, last: 1 }));
+});
+
 describe("verseLabel", () => {
   it("is one verse", () => expect(verseLabel("John", 3, 16)).toBe("John 3:16"));
 });

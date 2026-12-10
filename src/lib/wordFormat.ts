@@ -17,6 +17,20 @@ export function wordOnly(word: Word, reference?: string): string {
   return wordHeader(word, reference);
 }
 
+/** What one copy of a word puts on the clipboard, and what the log keeps about it. */
+export function cardCopy(
+  word: Word,
+  opts: { reference?: string; only?: boolean; part?: number },
+): { text: string; parts: number; index: number; meta: Record<string, unknown> } {
+  const parts = wordParts(word, { reference: opts.reference });
+  const only = opts.only === true;
+  const index = only ? 0 : (opts.part ?? 0);
+  const meta: Record<string, unknown> = { strongs: word.id, wordOnly: only };
+  if (opts.reference) meta.reference = opts.reference;
+  if (!only && index > 0) meta.part = index + 1;
+  return { text: only ? wordOnly(word, opts.reference) : parts[index], parts: parts.length, index, meta };
+}
+
 /**
  * The post as parts, each within `max`; one part when it fits. Each part
  * repeats the header. The meaning is split at single spaces, greedily, and

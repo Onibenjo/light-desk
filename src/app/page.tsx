@@ -17,7 +17,7 @@ import { WordCandidates } from "./WordCandidates";
 import { useWords } from "./useWords";
 import { wordKeyAction, type WordKeyAction } from "@/lib/wordInput";
 import { wordRoute, wordsNotLoaded } from "@/lib/wordRoute";
-import { wordLabel, wordOnly, wordParts } from "@/lib/wordFormat";
+import { cardCopy, wordLabel, wordParts } from "@/lib/wordFormat";
 import { WordsInVerse } from "./WordsInVerse";
 import { panelPage, panelRows, stepVerse, verseLabel, verseSpan, type PanelRow } from "@/lib/versePanel";
 import type { VerseWord } from "@/lib/verseWords";
@@ -520,18 +520,14 @@ export default function Desk() {
   /** Copies one part of a word's post and says so; `only` copies just its two header lines. */
   async function copyWord(word: Word, how: { part: number } | { only: true }, from?: VerseFrom) {
     const reference = from ? referenceOf(from) : undefined;
-    const parts = wordParts(word, { reference });
     const label = wordLabel(word);
     const only = "only" in how;
-    const i = only ? 0 : how.part;
-    const text = only ? wordOnly(word, reference) : parts[i];
-    const name = only ? label : parts.length > 1 ? `${label} · part ${i + 1} of ${parts.length}` : label;
+    const { text, parts: n, index: i, meta } = cardCopy(word, { reference, only, part: only ? 0 : how.part });
+    const parts = { length: n };
+    const name = only ? label : n > 1 ? `${label} · part ${i + 1} of ${n}` : label;
     const ok = await copyTracked(text, name);
     setWordView((v) => (v?.kind === "card" && v.word.id === word.id ? { ...v, copiedPart: !ok ? v.copiedPart : only ? null : i } : v));
     if (ok) {
-      const meta: Record<string, unknown> = { strongs: word.id, wordOnly: only };
-      if (reference) meta.reference = reference;
-      if (!only && i > 0) meta.part = i + 1;
       logSend("word", label, text, meta);
       const t = word.translit;
       showToast(
@@ -559,9 +555,14 @@ export default function Desk() {
     return copyWord(word, { part: 0 }, from);
   }
 
+  /** Every copy of the card on screen goes through here, so the reference cannot differ between the key, the button and the palette. */
+  function copyCard(view: Extract<WordView, { kind: "card" }>, how: { part: number } | { only: true }) {
+    return copyWord(view.word, how, view.from);
+  }
+
   function copyNextPart(view: Extract<WordView, { kind: "card" }>) {
     const n = wordParts(view.word, { reference: view.from ? referenceOf(view.from) : undefined }).length;
-    return copyWord(view.word, { part: view.copiedPart === null ? 0 : (view.copiedPart + 1) % n }, view.from);
+    return copyCard(view, { part: view.copiedPart === null ? 0 : (view.copiedPart + 1) % n });
   }
 
   /** The verse the panel opens on: the first of the result on screen, or the verse the card on screen was picked from. */
@@ -721,7 +722,7 @@ export default function Desk() {
     e.preventDefault();
     if (action.type === "pick" && wordView.kind === "list") void showWord(wordView.matches[action.index].word);
     else if (action.type === "verses" && wordView.kind === "list") void describe(wordView.query);
-    else if (action.type === "wordOnly" && wordView.kind === "card") void copyWord(wordView.word, { only: true });
+    else if (action.type === "wordOnly" && wordView.kind === "card") void copyCard(wordView, { only: true });
     return true;
   }
 
@@ -856,7 +857,7 @@ export default function Desk() {
     if (wordView?.kind === "card") {
       const { word } = wordView;
       list.push({ id: "word-again", title: "Copy the word again", group: wordLabel(word), keywords: ["copy again", "greek", "hebrew", "clipboard"], run: () => copyNextPart(wordView) });
-      list.push({ id: "word-only", title: "Copy word only", group: wordLabel(word), keywords: ["without the meaning", "greek", "hebrew", "clipboard"], run: () => copyWord(word, { only: true }, wordView.from) });
+      list.push({ id: "word-only", title: "Copy word only", group: wordLabel(word), keywords: ["without the meaning", "greek", "hebrew", "clipboard"], run: () => copyCard(wordView, { only: true }) });
     }
     // The palette prints the group before the title, so "Go to" is said once, there.
     list.push({ id: "tab-verses", title: "Verses", group: "Go to", keywords: ["go to verses", "bible", "scripture"], run: () => { setTab("verses"); refocus(); } });
@@ -1320,8 +1321,8 @@ export default function Desk() {
               parts={wordParts(wordView.word, { reference: wordView.from ? referenceOf(wordView.from) : undefined })}
               reference={wordView.from ? referenceOf(wordView.from) : undefined}
               copiedPart={wordView.copiedPart}
-              onCopyPart={(i) => void copyWord(wordView.word, { part: i }, wordView.from)}
-              onCopyWordOnly={() => void copyWord(wordView.word, { only: true }, wordView.from)}
+              onCopyPart={(i) => void copyCard(wordView, { part: i })}
+              onCopyWordOnly={() => void copyCard(wordView, { only: true })}
             />
           )}
 
