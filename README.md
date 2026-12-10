@@ -53,6 +53,8 @@ git hash-object *   # compare with the blob ids in SOURCE_FILES
 cd ../.. && npm run words:build
 ```
 
+The build writes two files from the same downloads: `src/data/words.json` (the words) and `src/data/verseWords.json` (for every verse of the KJV, the Greek or Hebrew words behind it, as `[gloss, id]` pairs, one line per book). The verse lists use the STEPBible English gloss only, and leave out the article, "and", "but/and" and the Hebrew object marker. For the New Testament a word is listed when the KJV's text has it; for the Old Testament, the text the translators use (Leningrad with the Qere).
+
 ## Deploy (Vercel + Turso)
 
 1. **Turso**: `turso db create lightdesk` → `turso db show lightdesk --url` and `turso db tokens create lightdesk`. Put them in `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN`. Tables are created on first request; no migration step.

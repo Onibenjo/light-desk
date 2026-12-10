@@ -1,4 +1,5 @@
 import type { Word, WordLang } from "./wordTypes";
+import type { VerseWord } from "./verseWords";
 
 /** `derivation` is the source's derivation element (Greek strongs_derivation,
  *  Hebrew source): never shown, only read to tell where the definition starts. */
@@ -102,4 +103,28 @@ export function buildWords(raw: RawEntry[], hebrewTranslit: Record<string, strin
     const [lb, nb] = idOrder(b.id);
     return la === lb ? na - nb : la < lb ? -1 : 1;
   });
+}
+
+/** Words too common to be worth listing in a verse: the article, "and" (kai), "but/and" (de), the Hebrew object marker. */
+export const SKIP_IN_VERSE: ReadonlySet<string> = new Set(["G3588", "G2532", "G1161", "H853"]);
+
+/** A source gloss as plain text: brackets removed, "/" (the source's prefix separator) as a space. */
+export function cleanGloss(raw: string): string {
+  return tidy(raw.replace(/[[\]<>]/g, "").replace(/\//g, " "));
+}
+
+/** One source row → a verse word, or null when the row is not a word we list. */
+export function verseWordOf(row: { gloss: string; strongs: string }, known: ReadonlySet<string>): VerseWord | null {
+  const m = /^([GH])0*(\d+)/.exec(row.strongs);
+  if (!m) return null;
+  const id = `${m[1]}${m[2]}`;
+  if (SKIP_IN_VERSE.has(id) || !known.has(id)) return null;
+  const gloss = cleanGloss(row.gloss);
+  return gloss ? [gloss, id] : null;
+}
+
+/** Drop repeats of an id within a verse, keeping the first. */
+export function uniqueWords(words: VerseWord[]): VerseWord[] {
+  const seen = new Set<string>();
+  return words.filter(([, id]) => !seen.has(id) && !!seen.add(id));
 }

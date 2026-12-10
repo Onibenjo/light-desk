@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { postedGreek, tidy, buildWords, cleanMeaning, type RawEntry } from "../src/lib/wordBuild";
+import { postedGreek, tidy, buildWords, cleanMeaning, cleanGloss, verseWordOf, uniqueWords, type RawEntry } from "../src/lib/wordBuild";
 
 const raw = (over: Partial<RawEntry>): RawEntry => ({ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agápē", meaning: "love, i.e. affection or benevolence", kjv: "love, charity", ...over });
 
@@ -83,5 +83,27 @@ describe("buildWords meaning", () => {
   it("cleans the meaning against the derivation, and falls back to the cleaned KJV usage when nothing is left", () => {
     const g = raw({ id: "G4462", meaning: "corresponding to 4461", derivation: "of Chaldee origin;", kjv: "Lord, Rabboni." });
     expect(buildWords([g], {}, {})[0]).toMatchObject({ meaning: "Lord, Rabboni.", kjv: "Lord, Rabboni." });
+  });
+});
+
+describe("verse words", () => {
+  const known = new Set(["G25", "G2316", "G3588", "H1254", "H7225"]);
+  it("cleans a gloss", () => {
+    expect(cleanGloss("[The] book")).toBe("The book");
+    expect(cleanGloss("<the>")).toBe("the");
+    expect(cleanGloss("in/ beginning")).toBe("in beginning");
+    expect(cleanGloss("  he  created ")).toBe("he created");
+  });
+  it("reads a Greek and a Hebrew row", () => {
+    expect(verseWordOf({ gloss: "loved", strongs: "G0025" }, known)).toEqual(["loved", "G25"]);
+    expect(verseWordOf({ gloss: "he created", strongs: "H1254A" }, known)).toEqual(["he created", "H1254"]);
+  });
+  it("drops the article, a word not in words.json, and an empty gloss", () => {
+    expect(verseWordOf({ gloss: "<the>", strongs: "G3588" }, known)).toBeNull();
+    expect(verseWordOf({ gloss: "x", strongs: "G9999" }, known)).toBeNull();
+    expect(verseWordOf({ gloss: " ", strongs: "G0025" }, known)).toBeNull();
+  });
+  it("keeps the first of a repeated word", () => {
+    expect(uniqueWords([["loved", "G25"], ["God", "G2316"], ["he loved", "G25"]])).toEqual([["loved", "G25"], ["God", "G2316"]]);
   });
 });

@@ -3,6 +3,9 @@
  *
  *   npm run words:build
  *
+ * It also writes src/data/verseWords.json: for every verse of the KJV, the
+ * Greek or Hebrew words behind it.
+ *
  * Where each file came from is in SOURCE_FILES below: the repository, the path
  * in it, the commit it was downloaded at (the last commit to change that file,
  * found with the GitHub API on 2026-12-10) and its git blob id, so a download
@@ -10,9 +13,12 @@
  * has the download commands. Licences are in src/lib/wordSources.ts. The
  * downloads are git-ignored; only the built JSON is committed.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { buildWords, cleanMeaning, tidy, type RawEntry } from "../src/lib/wordBuild.ts";
+import { buildWords, cleanMeaning, tidy, uniqueWords, verseWordOf, type RawEntry } from "../src/lib/wordBuild.ts";
+import { BOOKS } from "../src/lib/books.ts";
+import type { VerseWord, VerseWords } from "../src/lib/verseWords.ts";
 
 type SourceFile = { repo: string; path: string; commit: string; blob: string };
 
@@ -183,6 +189,65 @@ function readCounts(): Record<string, number> {
   return counts;
 }
 
+// --- Words of each verse: STEPBible TAGNT / TAHOT (CC BY 4.0), English gloss and Strong's number only ---
+// The source's book codes are the USFM codes in BOOKS, in mixed case ("Gen", "1Sa", "Sng").
+function bookOf(code: string): number {
+  const at = BOOKS.findIndex((b) => b.usfm === code.toUpperCase());
+  if (at < 0) throw new Error(`The source has a book code that is not in BOOKS: ${code}`);
+  return at;
+}
+
+/**
+ * The word rows of one source file, in file order.
+ * References are English (NRSV) numbering; the KJV's own reference, where it
+ * differs, is in [square brackets] (Greek), and the Hebrew's is in (round
+ * brackets), so the part before them is already the English one except where
+ * square brackets give the KJV's. A verse 0 is a Psalm title, which the KJV
+ * does not number.
+ */
+function* verseRows(file: keyof typeof SOURCE_FILES, greek: boolean): Generator<[book: number, chapter: number, verse: number, row: { gloss: string; strongs: string }]> {
+  // Greek: keep a word when the KJV's text has it, whatever the edition letters
+  // after "=" say about the others (N = Nestle-Aland, K = the KJV's Textus
+  // Receptus, O = others; lower case = a minor spelling difference). So any K or
+  // k counts: NKO, N(k)O, K, k, KO, ko ... but not N, n, O, o, NO, no.
+  // Hebrew: the text the translators use: L (Leningrad, with any variant
+  // notes in brackets), Q (the scribal correction the KJV follows) and R
+  // (restored text); not X (extra words from the Greek) or V (other manuscripts).
+  const ref = /^([A-Za-z0-9]{3})\.(\d+)\.(\d+)(?:\(\d+\.\d+\)|\[(\d+)\.(\d+)\]|\{[\d.]+\})?#\d+=(.*)$/;
+  for (const line of read(file).split("\n")) {
+    const c = line.split("\t");
+    const m = ref.exec(c[0]);
+    if (!m) continue;
+    const keep = greek ? /[Kk]/.test(m[6]) : /^[LQR]/.test(m[6]);
+    if (!keep) continue;
+    const chapter = Number(m[4] ?? m[2]);
+    const verse = Number(m[5] ?? m[3]);
+    // Greek: gloss in column 3, "G0025=V-AAI-3S" in column 4. Hebrew: gloss in
+    // column 4, tagging in column 5 with the root word in braces (the first, if two).
+    const strongs = greek ? (c[3] ?? "") : (/\{(H\d+)/.exec(c[4] ?? "")?.[1] ?? "");
+    yield [bookOf(m[1]), chapter, verse, { gloss: (greek ? c[2] : c[3]) ?? "", strongs }];
+  }
+}
+
+function readVerseWords(known: ReadonlySet<string>, shape: string[][][]): { data: VerseWords; outside: number } {
+  const data: VerseWords = shape.map((chapters) => chapters.map((verses) => verses.map(() => [] as VerseWord[])));
+  let outside = 0;
+  const files: [keyof typeof SOURCE_FILES, boolean][] = [
+    ["tahot1.txt", false], ["tahot2.txt", false], ["tahot3.txt", false], ["tahot4.txt", false],
+    ["tagnt1.txt", true], ["tagnt2.txt", true],
+  ];
+  for (const [file, greek] of files) {
+    for (const [book, chapter, verse, row] of verseRows(file, greek)) {
+      const word = verseWordOf(row, known);
+      if (!word) continue;
+      const list = data[book]?.[chapter - 1]?.[verse - 1];
+      if (list) list.push(word);
+      else outside++; // a Psalm title, or a verse the KJV numbers differently
+    }
+  }
+  return { data: data.map((chapters) => chapters.map((verses) => verses.map(uniqueWords))), outside };
+}
+
 const raw = [...readGreek(), ...readHebrew()];
 const words = buildWords(raw, readHebrewTranslit(), readCounts());
 writeFileSync(
@@ -196,3 +261,16 @@ console.log(`Greek ${total("Greek")}, Hebrew ${total("Hebrew")}, Aramaic ${total
 console.log(`${fallback} entries used the KJV usage as their meaning`);
 console.log(`${raw.length - words.length} source entries dropped (no meaning, no usage)`);
 console.log(`${words.filter((w) => w.count === 0).length} words with count 0`);
+
+// verseWords.json: one compact line per book, in the order of BOOKS and kjv.json.
+const kjv = JSON.parse(readFileSync(join(import.meta.dirname, "../src/data/kjv.json"), "utf8")) as string[][][];
+const verses = readVerseWords(new Set(words.map((w) => w.id)), kjv);
+const verseFile = join(import.meta.dirname, "../src/data/verseWords.json");
+writeFileSync(verseFile, "[\n" + verses.data.map((b) => JSON.stringify(b)).join(",\n") + "\n]\n");
+const all = verses.data.flat(2);
+const none = all.filter((v) => v.length === 0).length;
+console.log(`${all.length - none} verses with words, ${none} verses of the KJV with none, ${verses.outside} source words outside the KJV's verses`);
+console.log(`verseWords.json ${statSync(verseFile).size} bytes, ${gzipSync(readFileSync(verseFile)).length} gzipped`);
+if (none <= 40) {
+  verses.data.forEach((ch, b) => ch.forEach((vs, c) => vs.forEach((v, i) => v.length === 0 && console.log(`  no words: ${BOOKS[b].name} ${c + 1}:${i + 1}`))));
+}
