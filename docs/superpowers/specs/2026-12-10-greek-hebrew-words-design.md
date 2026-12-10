@@ -104,9 +104,13 @@ With a verse on screen, `.` on the empty box opens **Words in this verse**: the
 Greek or Hebrew words behind that verse, in the order of the original text,
 each with a word-for-word English gloss (`loved`, `he created`). 1 to 9 copies
 one; `.` again shows the next nine. The gloss is not the wording of the
-translation on screen, and the panel says so in one short line. The article,
-"and", "but" and the Hebrew object marker are left out, and a word repeated in
-a verse is listed once. Opening the panel copies nothing.
+translation on screen, and the panel says so in one short line: "English here
+is word for word, so it may differ from your translation." The article, *kai*
+("and"), *de* ("but", "and") and the Hebrew object marker are left out (other
+words for "but", such as *alla*, are listed), and a word repeated in a verse is
+listed once. Opening the panel copies nothing. While the panel is open the
+result card's Next verse, and its palette entry, are off: the panel's own Next
+verse steps it.
 
 A word picked this way carries the reference on line 2:
 
@@ -225,7 +229,10 @@ entries.
 
 For the second pull request the same script writes `src/data/verseWords.json`:
 for each verse, the ordered list of `[English gloss, Strong's id]`, indexed
-`[book][chapter - 1][verse - 1]` like `kjv.json`.
+`[book][chapter - 1][verse - 1]`, in the KJV's standard verse numbering as the
+source gives it. That is not `kjv.json`'s numbering in ten chapters (a known
+defect in `kjv.json`, tracked separately), so the panel never assumes the two
+agree. The KJV's notes after Paul's letters and Hebrews are left out.
 
 ### Loading
 

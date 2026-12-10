@@ -88,7 +88,9 @@ The code does not follow this sheet. Identifiers, files, routes and API paths st
 | Sending a typed word to the verse lookup instead | Search verses for “…” instead (the word in the quotes) |
 | Panel listing the Greek or Hebrew words behind the verse on screen | Words in this verse |
 | Showing the next nine words in that panel | Next nine |
-| Stepping that panel to the verse before or after | Previous verse, Next verse (beside ← and →) |
+| Stepping that panel to the verse before or after | Previous verse, Next verse (beside ← and →); the result card's own Next verse (beside +), which copies the next verse, is off while the panel is open |
+| The line under the panel's words | English here is word for word, so it may differ from your translation. |
+| Words in this verse for a reference that does not exist | That verse isn't in the Bible — check the reference |
 | Examples under the verse box before a lookup | Try (they fill the box; they never look up or copy) |
 
 ## States

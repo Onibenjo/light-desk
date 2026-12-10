@@ -239,7 +239,7 @@ git commit -m "Bundle the Greek and Hebrew words of each verse"
   - No letter acts in any state, including `w` and `W` with a verse on screen.
 
 `tests/wordsInVerse.test.tsx` (render as `tests/wordCandidates.test.tsx` does):
-  - ready with two rows: shows the heading `Words in this verse`, the label `John 3:16`, each row's number, gloss, transliteration, script and the start of the meaning, and the line `English here is word for word, so it may differ from the verse above.`
+  - ready with two rows: shows the heading `Words in this verse`, the label `John 3:16`, each row's number, gloss, transliteration, script and the start of the meaning, and the line `English here is word for word, so it may differ from your translation.`
   - `pages: 3`, `page: 0` shows `Next nine` and `1 of 3`; `pages: 1` shows neither.
   - `canStep.back` false disables `Previous verse`; forward true enables `Next verse`; a single-verse result (both false) shows neither button.
   - loading shows `Loading the words in John 3:16…`; failed shows the failure text and no rows; ready with no rows shows `No words listed for John 3:16.`
