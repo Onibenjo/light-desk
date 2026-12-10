@@ -1,0 +1,33 @@
+import { describe, it, expect } from "vitest";
+import words from "../src/data/words.json";
+import aliases from "../src/data/wordAliases.json";
+import type { Word } from "../src/lib/wordTypes";
+
+const all = words as Word[];
+const byId = new Map(all.map((w) => [w.id, w]));
+// The source's order of combining marks is not ours to dictate.
+const bare = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
+
+describe("words.json", () => {
+  it("has both testaments' worth of entries", () => {
+    expect(all.filter((w) => w.lang === "Greek").length).toBeGreaterThan(5000);
+    expect(all.filter((w) => w.lang !== "Greek").length).toBeGreaterThan(8000);
+    expect(all.some((w) => w.lang === "Aramaic")).toBe(true);
+  });
+  it("has the words the spec names", () => {
+    expect(byId.get("G26")).toMatchObject({ lang: "Greek", translit: "agapē" });
+    expect(bare(byId.get("G26")!.script)).toBe(bare("ἀγάπη"));
+    expect(byId.get("G26")!.meaning).toMatch(/^love/);
+    expect(byId.get("H7307")).toMatchObject({ lang: "Hebrew" });
+    expect(bare(byId.get("H7307")!.script)).toBe(bare("רוּחַ"));
+  });
+  it("has no empty field that is posted", () => {
+    for (const w of all) expect(w.script && w.translit && w.meaning, w.id).toBeTruthy();
+  });
+  it("points every alias at a real word", () => {
+    for (const [spelling, id] of Object.entries(aliases)) expect(byId.has(id), `${spelling} → ${id}`).toBe(true);
+    expect(bare(byId.get("G2222")!.script)).toBe(bare("ζωή"));
+    expect(bare(byId.get("H7965")!.script)).toBe(bare("שָׁלוֹם"));
+  });
+  it.todo("never gives a lone exact match for a common English word");
+});

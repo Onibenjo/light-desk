@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "db:backup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db-backup.mts",
+    "words:build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-words.mts",
     "db:restore": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db-restore.mts"
   },
   "dependencies": {
