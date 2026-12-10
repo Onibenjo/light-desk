@@ -51,7 +51,7 @@ alias. For a single word there are three outcomes:
 
 - **An alias, or a lone exact match on pasted script** (`agape`, `ἀγάπη`): the
   word is shown and copied at once, like a verse.
-- **Any other match** (`kairos`, `ruak`, `shekinah`): a list of up to
+- **Any other match** (`katallage`, `ruak`, `shekinah`): a list of up to
   nine candidates, an exact spelling first. Each row shows the transliteration, the script, the language
   and the start of the meaning. 1 to 9 picks one and copies it. Nothing is
   copied until a row is picked. The last row, after the candidates, is
@@ -159,7 +159,9 @@ commonly name (`agape`, `kairos`, `koinonia`, `logos`, `rhema`, `ruach`,
 spellings, and loanwords (`abba`, `hosanna`, `selah`, `maranatha`,
 `hallelujah`, `alleluia`). Each points at the entry whose meaning is the sense
 preachers mean. `amen` is not aliased: Greek and Hebrew both have it, so the
-list shows. A test checks that each spelling finds its word by the matcher's
+list shows. An alias copies even when its spelling is also an English name or a
+KJV proper name (`charis` and Harris, `hesed` and the KJV's Hesed), which is
+why every alias is chosen by hand. A test checks that each spelling finds its word by the matcher's
 own rules, with a short list of named exceptions (`yahweh`, `tetelestai`...).
 The file grows when the log shows a miss.
 
@@ -275,7 +277,7 @@ non-letter key for Words in this verse.
 - Data: across every distinct KJV word, a list of modern English words and
   every word's own transliteration, nothing copies unless the spelling is an
   alias; every alias's spelling finds its word, except named exceptions.
-- `wordRoute`: what the box does with `agape`, `kairos`, `hi`, `G26`, `john`.
+- `wordRoute`: what the box does with `agape`, `katallage`, `hi`, `G26`, `john`.
 - `wordFormat`: the three-line post; word only; with a reference; Aramaic
   label; a long meaning split into parts with the header repeated.
 - `wordQuery`: `john`, `amp`, `rom 8 28` are left alone; `G26`, `h7307`, `agape`
