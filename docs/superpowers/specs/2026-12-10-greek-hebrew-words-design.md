@@ -47,14 +47,16 @@ For a single word there are three outcomes:
 
 - **One exact match** (`agape`): the word is shown and copied at once, like a
   verse.
-- **Several matches, or only close ones** (`doonamis`, `ruak`): a list of up to
+- **Several matches, or only close ones** (`ruak`, `shekinah`): a list of up to
   nine candidates. Each row shows the transliteration, the script, the language
   and the start of the meaning. 1 to 9 picks one and copies it. Nothing is
   copied until a row is picked. The last row, after the candidates, is
-  **Search verses for "doonamis" instead** (0), which sends the word to the
+  **Search verses for "ruak" instead** (0), which sends the word to the
   description search.
-- **No match** (`grace`, `shekinah`): straight to the description search, as
-  today.
+- **No match** (`covenant`): straight to the description search, as today.
+
+An everyday English word never copies by itself (`here`, `time`, `peter`): it
+shows the list, even when only one word has that spelling.
 
 ### The word on screen
 
@@ -145,14 +147,20 @@ Ranking:
 
 Within a rank, the word that occurs more often in the Bible comes first.
 
-"One exact match" means exactly one word in rank 1. Two exact matches (a Greek
-and a Hebrew word with the same normalised spelling) show the list.
+"One exact match" means exactly one word in rank 1, and the input is not an
+English word from the KJV. Two exact matches (a Greek and a Hebrew word with
+the same normalised spelling) show the list, and so does an input listed in
+`src/data/wordEnglish.json` (`here`, `evil`, `time`), however many words
+match it.
 
 **Aliases** are a small hand-kept file, `src/data/wordAliases.json`, mapping
 the spellings preachers use to a Strong's number where the lexicon's spelling
 is far off: `zoe`, `rhema`, `chesed`, `hesed`, `sozo`, `exousia`, `dunamis`,
-`shalom`, `ruach`, `pneuma`, `logos`, `charis`, `pistis`, `doxa`, `kabod`. An
-alias counts as an exact match. The file grows when the log shows a miss.
+`shalom`, `ruach`, `pneuma`, `logos`, `charis`, `pistis`, `doxa`, `kabod`,
+and loanwords preachers say: `abba`, `hosanna`, `selah`, `maranatha`,
+`hallelujah`, `alleluia` (`amen` is not aliased: Greek and Hebrew both have
+it, so the list shows). An alias counts as an exact match, even for an
+English word. The file grows when the log shows a miss.
 
 ## Data
 
@@ -216,8 +224,11 @@ them once from a cached route (`GET /api/words`) after it opens, and holds the
 index in memory; matching never waits on the network. Until the words have
 loaded, a single word behaves as it does today and goes to the description
 search. If the fetch fails, the desk retries on the next lookup and says
-nothing unless a Strong's number was typed, in which case it shows the normal
-offline failure.
+nothing unless a Strong's number was typed, in which case it shows why: the words
+are still loading (and the load starts now if it had not), the device is
+locked (the locked banner), or the normal offline failure. The route also
+sends `english`, the search keys that are English words in the KJV (built
+into `src/data/wordEnglish.json`), which list and never copy.
 
 `verseWords.json` is large, so the second pull request serves it per verse
 (`GET /api/words/verse?book=&chapter=&verse=`) from the server rather than
