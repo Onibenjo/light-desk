@@ -12,6 +12,13 @@ import { TRANSLATIONS, DEFAULT_TRANSLATION, translationFromInput } from "@/lib/t
 import { BOOKS } from "@/lib/books";
 import Icon from "./Icon";
 import { PostPreview } from "./PostPreview";
+import { WordCard } from "./WordCard";
+import { WordCandidates } from "./WordCandidates";
+import { useWords } from "./useWords";
+import { wordQuery, wordKeyAction, type WordKeyAction } from "@/lib/wordInput";
+import { wordLabel, wordOnly, wordParts } from "@/lib/wordFormat";
+import type { Word } from "@/lib/wordTypes";
+import type { WordMatch } from "@/lib/wordSearch";
 import ThemeToggle from "./ThemeToggle";
 import Toast, { copyText, useToast } from "./Toast";
 import RecentVerses from "./RecentVerses";
@@ -52,6 +59,7 @@ type Passage = {
 };
 type PassageResult = { passage: Passage; text: string; chunks: string[]; ms: number; ref: Ref };
 type Candidate = { label: string; why: string; ref: Ref };
+type WordView = { kind: "card"; word: Word; copiedPart: number | null } | { kind: "list"; query: string; matches: WordMatch[] };
 
 const SOURCE_OPTIONS: { value: string; label: string }[] = [
   { value: "auto", label: "Auto" },
@@ -160,6 +168,8 @@ export default function Desk() {
   const [copiedOk, setCopiedOk] = useState(false);
   const [copyPulse, setCopyPulse] = useState(0);
   const [chapter, setChapter] = useState<Passage | null>(null);
+  const [wordView, setWordView] = useState<WordView | null>(null);
+  const words = useWords();
   const [recent, setRecent] = useState<RecentVerse[]>([]);
   // Set when a request is refused by the PIN gate (the PIN changed, or the
   // cookie is gone); cleared by the next request that gets through.
@@ -379,6 +389,7 @@ export default function Desk() {
       const useTranslation = opts?.translation ?? translation;
       setBusy(q);
       setCandidates(null);
+      setWordView(null);
       try {
         let res: Response;
         try {
@@ -440,6 +451,7 @@ export default function Desk() {
     async (phrase: string) => {
       setBusy(phrase);
       setResult(null);
+      setWordView(null);
       try {
         let res: Response;
         try {
@@ -480,9 +492,57 @@ export default function Desk() {
     [result, lookup, refocus],
   );
 
+  /** Copies one part of a word's post and says so; `only` copies just its two header lines. */
+  async function copyWord(word: Word, how: { part: number } | { only: true }) {
+    const parts = wordParts(word);
+    const label = wordLabel(word);
+    const only = "only" in how;
+    const i = only ? 0 : how.part;
+    const text = only ? wordOnly(word) : parts[i];
+    const name = only ? label : parts.length > 1 ? `${label} · part ${i + 1} of ${parts.length}` : label;
+    const ok = await copyTracked(text, name);
+    setWordView((v) => (v?.kind === "card" && v.word.id === word.id ? { ...v, copiedPart: ok && !only ? i : null } : v));
+    if (ok) {
+      const meta: Record<string, unknown> = { strongs: word.id, wordOnly: only };
+      if (!only && i > 0) meta.part = i + 1;
+      logSend("word", label, text, meta);
+      const t = word.translit;
+      showToast(
+        only
+          ? `Copied ${t}, word only — paste in Mixlr`
+          : parts.length > 1
+            ? `Copied ${t} part ${i + 1} of ${parts.length} — paste in Mixlr${i + 1 < parts.length ? `, then copy part ${i + 2}` : ""}`
+            : `Copied ${t} — paste in Mixlr`,
+        "ok",
+      );
+    } else {
+      showToast(COPY_FAILED, "err");
+    }
+    setInput("");
+    refocus();
+  }
+
+  /** Shows a word's card and copies its first part. */
+  function showWord(word: Word) {
+    setResult(null);
+    setCandidates(null);
+    setChapter(null);
+    setWordView({ kind: "card", word, copiedPart: null });
+    return copyWord(word, { part: 0 });
+  }
+
+  function copyNextPart(view: Extract<WordView, { kind: "card" }>) {
+    const n = wordParts(view.word).length;
+    return copyWord(view.word, { part: view.copiedPart === null ? 0 : (view.copiedPart + 1) % n });
+  }
+
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const q = input.trim();
+    if (!q && wordView?.kind === "card" && tab === "verses" && wordKeyAction("Enter", { inputEmpty: true, showing: "card", count: 0 })?.type === "again") {
+      copyNextPart(wordView);
+      return;
+    }
     if (!q || busy) return;
     // A box holding only "tpt" means the verse on screen, in that translation —
     // checked before the reference parser, which would send it to the AI search.
@@ -491,10 +551,47 @@ export default function Desk() {
       setInput("");
       return switchTranslation(code);
     }
+    const wq = wordQuery(q);
+    if (wq?.kind === "strongs") {
+      const word = words.byId(wq.id);
+      if (word) return void showWord(word);
+      if (words.state !== "ready") {
+        words.retry();
+        return fail({ kind: "unknown", message: "The words haven't loaded — check the connection and try again" });
+      }
+      return fail({ kind: "unknown", message: `No word has the number ${wq.id}` });
+    }
+    if (wq?.kind === "word") {
+      const found = words.search(wq.text);
+      if (!found) words.retry();
+      else if (found.exact) return void showWord(found.exact);
+      else if (found.matches.length) {
+        setResult(null);
+        setCandidates(null);
+        setChapter(null);
+        setWordView({ kind: "list", query: wq.text, matches: found.matches });
+        setInput("");
+        return;
+      }
+    }
     lookup(q);
   }
 
+  /** Runs a word key; true when it was one. */
+  function runWordKey(e: { key: string; preventDefault: () => void }, empty: boolean): boolean {
+    const action: WordKeyAction | null = wordKeyAction(e.key, { inputEmpty: empty, showing: wordView?.kind ?? null, count: wordView?.kind === "list" ? wordView.matches.length : 0 });
+    if (!action || !wordView) return false;
+    // Enter is the form's: it is how "again" is reached from the box.
+    if (e.key === "Enter") return false;
+    e.preventDefault();
+    if (action.type === "pick" && wordView.kind === "list") void showWord(wordView.matches[action.index].word);
+    else if (action.type === "verses" && wordView.kind === "list") void describe(wordView.query);
+    else if (action.type === "wordOnly" && wordView.kind === "card") void copyWord(wordView.word, { only: true });
+    return true;
+  }
+
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (runWordKey(e, input === "")) return;
     if (candidates && ["1", "2", "3"].includes(e.key) && input === "") {
       const c = candidates[Number(e.key) - 1];
       if (c) {
@@ -505,6 +602,7 @@ export default function Desk() {
     if (e.key === "Escape") {
       setCandidates(null);
       setChapter(null);
+      setWordView(null);
       setInput("");
     }
     if (e.key === "+" && result && input === "") {
@@ -525,8 +623,10 @@ export default function Desk() {
       if (e.key === "Escape") {
         setCandidates(null);
         setChapter(null);
+        setWordView(null);
         return;
       }
+      if (runWordKey(e, true)) return;
       if (e.key === "+" && result) {
         e.preventDefault();
         nextVerse();
@@ -606,6 +706,11 @@ export default function Desk() {
       list.push({ id: "copy-whole", title: "Copy the whole passage", group: ref, keywords: ["clipboard", "all"], run: copyWhole });
       list.push({ id: "chapter", title: "Open the chapter", group: ref, keywords: ["open the whole chapter", "context"], run: openChapter });
     }
+    if (wordView?.kind === "card") {
+      const { word } = wordView;
+      list.push({ id: "word-again", title: "Copy the word again", group: wordLabel(word), keywords: ["copy again", "greek", "hebrew", "clipboard"], run: () => copyNextPart(wordView) });
+      list.push({ id: "word-only", title: "Copy word only", group: wordLabel(word), keywords: ["without the meaning", "greek", "hebrew", "clipboard"], run: () => copyWord(word, { only: true }) });
+    }
     // The palette prints the group before the title, so "Go to" is said once, there.
     list.push({ id: "tab-verses", title: "Verses", group: "Go to", keywords: ["go to verses", "bible", "scripture"], run: () => { setTab("verses"); refocus(); } });
     list.push({ id: "tab-songs", title: "Songs", group: "Go to", keywords: ["go to songs", "lyrics", "songbook", "worship"], run: () => setTab("songs") });
@@ -677,7 +782,7 @@ export default function Desk() {
 
 
   const tabIndex = TABS.findIndex((t) => t.id === tab);
-  const idle = !result && !candidates && !chapter;
+  const idle = !result && !candidates && !chapter && !wordView;
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
@@ -929,7 +1034,7 @@ export default function Desk() {
                   spellCheck={false}
                   enterKeyHint="go"
                   aria-label="Bible reference or description"
-                  placeholder="rom 8 28  ·  or describe it"
+                  placeholder="rom 8 28  ·  agape  ·  or describe it"
                   className={`w-full min-w-0 bg-transparent py-5 pr-3 pl-5 font-text text-[17px] text-ink-50 outline-none placeholder:text-[var(--muted)] disabled:opacity-60 min-[400px]:text-[19px] sm:py-6 sm:pl-[4.25rem] sm:text-[24px] ${showBusy && busy ? "pr-12 sm:pr-44" : ""}`}
                 />
                 {/* Busy shows inside the box, never as a line above it that would
@@ -1044,6 +1149,21 @@ export default function Desk() {
                 </button>
               ))}
             </section>
+          )}
+
+          {wordView?.kind === "list" && (
+            <WordCandidates query={wordView.query} matches={wordView.matches} onPick={(w) => void showWord(w)} onSearchVerses={() => void describe(wordView.query)} />
+          )}
+
+          {wordView?.kind === "card" && (
+            <WordCard
+              key={wordView.word.id}
+              word={wordView.word}
+              parts={wordParts(wordView.word)}
+              copiedPart={wordView.copiedPart}
+              onCopyPart={(i) => void copyWord(wordView.word, { part: i })}
+              onCopyWordOnly={() => void copyWord(wordView.word, { only: true })}
+            />
           )}
 
           {result && (
