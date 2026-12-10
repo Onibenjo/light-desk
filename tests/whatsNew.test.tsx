@@ -18,7 +18,8 @@ describe("the current what's-new note", () => {
   });
 
   it("names the feature in the operator's terms, not the code's", () => {
-    expect(WHATS_NEW.text).toContain("Greek and Hebrew words");
+    expect(WHATS_NEW.text).toContain("Greek or Hebrew words");
+    expect(WHATS_NEW.text).toContain("press .");
     expect(WHATS_NEW.text).not.toMatch(/concordance|lexicon|Strong/i);
   });
 

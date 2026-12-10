@@ -18,6 +18,6 @@ export type WhatsNewNote = {
 };
 
 export const WHATS_NEW: WhatsNewNote = {
-  id: "words-2026-12",
-  text: "New: Greek and Hebrew words — type the word as you hear it (agape, ruach) and its meaning is copied for Mixlr.",
+  id: "words-in-verse-2026-12",
+  text: "New: with a verse on screen, press . to list the Greek or Hebrew words behind it, then a number to copy one.",
 };
