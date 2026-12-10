@@ -100,11 +100,13 @@ repeated, the same way a long passage is.
 
 ### Words in this verse (second pull request)
 
-With a verse on screen, a key (chosen in that pull request's plan; not a letter) opens **Words in this verse**: the Greek or Hebrew
-words behind that verse, in verse order, each with the KJV English word it
-stands behind. 1 to 9 copies one; a verse with more than nine words pages. The
-list comes from the KJV, so its English may differ slightly from the NKJV
-wording above it; the panel says so in one short line.
+With a verse on screen, `.` on the empty box opens **Words in this verse**: the
+Greek or Hebrew words behind that verse, in the order of the original text,
+each with a word-for-word English gloss (`loved`, `he created`). 1 to 9 copies
+one; `.` again shows the next nine. The gloss is not the wording of the
+translation on screen, and the panel says so in one short line. The article,
+"and", "but" and the Hebrew object marker are left out, and a word repeated in
+a verse is listed once. Opening the panel copies nothing.
 
 A word picked this way carries the reference on line 2:
 
@@ -112,8 +114,11 @@ A word picked this way carries the reference on line 2:
 Greek · Strong's G26 · John 3:16
 ```
 
-For a passage of several verses, the panel lists the first verse and steps
-through the others with the arrow keys.
+For a passage of several verses, or a whole chapter, the panel lists the first
+verse and steps through the others with `←` and `→`.
+
+After a pick the word card replaces the panel. `.` on the empty box, with that
+card showing, reopens the panel on the same verse.
 
 ### Log
 
@@ -173,7 +178,7 @@ The file grows when the log shows a miss.
 | --- | --- | --- |
 | Meaning, KJV usage, Greek transliteration, script | Strong's dictionary, 1890 | Text is public domain |
 | Hebrew and Aramaic transliteration | STEPBible TBESH (Tyndale House) | CC BY 4.0 |
-| How often each word occurs; words per verse (second PR) | KJV tagged with Strong's numbers | KJV is public domain; tagging to be confirmed |
+| How often each word occurs; the words of each verse and their glosses (second PR) | STEPBible TAGNT and TAHOT (Tyndale House) | CC BY 4.0 |
 
 Before any data file is committed, the licence file in each source repository
 is read, not a summary of it. Rules:
@@ -182,8 +187,9 @@ is read, not a summary of it. Rules:
   (`morphgnt/strongs-dictionary-xml` for Greek and its Hebrew counterpart).
 - If TBESH does not carry a usable transliteration, or its licence is not CC BY
   as expected, Hebrew posts use Strong's own transliteration.
-- If no tagged KJV has a licence we can ship, the second pull request waits,
-  and ranking falls back to alphabetical within a rank.
+- The words of each verse come from the same STEPBible texts as the counts,
+  which are in English verse numbering. A tagged KJV was considered and dropped:
+  its tagging licence could not be confirmed.
 
 Credits go on the verse sources page (`/diag`), in a "Words" block naming each
 source and licence. Never in the chat post.
@@ -218,7 +224,8 @@ are not. Aramaic is told apart by the language marker in Strong's Hebrew
 entries.
 
 For the second pull request the same script writes `src/data/verseWords.json`:
-for each verse, the ordered list of `[KJV English word, Strong's id]`.
+for each verse, the ordered list of `[English gloss, Strong's id]`, indexed
+`[book][chapter - 1][verse - 1]` like `kjv.json`.
 
 ### Loading
 
@@ -264,9 +271,9 @@ The interface never says "concordance" or "lexicon". "Strong's" appears only
 as the name of the source.
 
 Keys, all on the empty box: Enter (copy again), `-` (word only), 1 to 9 (pick),
-0 (search verses instead). C and O were dropped while planning, for the reason
-above. The same applies to W: the second pull request's plan must pick a
-non-letter key for Words in this verse.
+0 (search verses instead). `.` (Words in this verse, or its next nine), `←` and `→` (previous or next
+verse in the panel). C, O and W were dropped while planning: no letter key
+ever acts, for the reason above.
 
 ## Tests
 
@@ -305,4 +312,5 @@ non-letter key for Words in this verse.
 - **By-ear misses.** The log will show how often a typed word finds nothing.
   The alias file is the first answer; AI help with spelling is a later
   decision, not part of this design.
-- **Tagging licence** for the second pull request, as above.
+- **Glosses are STEPBible's, not the translation's.** A row may read `he
+  created` where the verse on screen says "created". The panel says so.
