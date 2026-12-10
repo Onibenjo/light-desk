@@ -1,6 +1,5 @@
 /**
- * Build src/data/words.json and src/data/wordEnglish.json from the Strong's
- * sources in scripts/.words-src/.
+ * Build src/data/words.json from the Strong's sources in scripts/.words-src/.
  *
  *   npm run words:build
  *
@@ -14,7 +13,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildWords, cleanMeaning, tidy, type RawEntry } from "../src/lib/wordBuild.ts";
-import { normalizeWord } from "../src/lib/wordSearch.ts";
 
 type SourceFile = { repo: string; path: string; commit: string; blob: string };
 
@@ -192,25 +190,9 @@ writeFileSync(
   "[\n" + words.map((w) => JSON.stringify(w)).join(",\n") + "\n]\n",
 );
 
-// Every search key that is also an English word in the bundled KJV (verse text
-// and its notes): typed alone, such a key shows the list and never copies.
-type Verses = string[][][];
-const kjv = JSON.parse(readFileSync(join(import.meta.dirname, "../src/data/kjv.json"), "utf8")) as Verses;
-const english = new Set<string>();
-for (const verse of kjv.flat(2)) {
-  for (const token of verse.split(/\s+/)) {
-    english.add(normalizeWord(token));
-    for (const part of token.match(/\p{L}+/gu) ?? []) english.add(normalizeWord(part));
-  }
-}
-const keys = new Set(words.flatMap((w) => [normalizeWord(w.translit), normalizeWord(w.strongs)]));
-const shared = [...english].filter((k) => k && keys.has(k)).sort();
-writeFileSync(join(import.meta.dirname, "../src/data/wordEnglish.json"), JSON.stringify(shared) + "\n");
-
 const total = (lang: string) => words.filter((w) => w.lang === lang).length;
 const fallback = raw.filter((r) => !cleanMeaning(r.meaning, r.derivation) && tidy(r.kjv)).length;
 console.log(`Greek ${total("Greek")}, Hebrew ${total("Hebrew")}, Aramaic ${total("Aramaic")}`);
 console.log(`${fallback} entries used the KJV usage as their meaning`);
 console.log(`${raw.length - words.length} source entries dropped (no meaning, no usage)`);
 console.log(`${words.filter((w) => w.count === 0).length} words with count 0`);
-console.log(`${shared.length} search keys are also English words in the KJV`);

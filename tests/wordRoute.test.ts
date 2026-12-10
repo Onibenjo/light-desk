@@ -1,13 +1,12 @@
 import { describe, it, expect } from "vitest";
 import words from "../src/data/words.json";
 import aliases from "../src/data/wordAliases.json";
-import english from "../src/data/wordEnglish.json";
 import type { Word } from "../src/lib/wordTypes";
 import { buildWordIndex, searchWords, wordById } from "../src/lib/wordSearch";
 import { wordRoute, wordsNotLoaded } from "../src/lib/wordRoute";
 import { OFFLINE } from "../src/lib/apiError";
 
-const index = buildWordIndex(words as Word[], aliases, english);
+const index = buildWordIndex(words as Word[], aliases);
 const ready = { search: (s: string) => searchWords(index, s), byId: (id: string) => wordById(index, id), ready: true };
 const notReady = { search: () => null, byId: () => null, ready: false };
 const route = (input: string) => wordRoute(input, ready);
@@ -17,14 +16,19 @@ const copied = (input: string) => {
 };
 
 describe("wordRoute", () => {
-  it("copies a word that is not English, or one an alias names", () => {
+  it("copies a word an alias names", () => {
     expect(copied("agape")).toBe("G26");
     expect(copied("ruach")).toBe("H7307");
     // "doonamiss" folds to "dunamis", an alias.
     expect(copied("doonamiss")).toBe("G1411");
   });
+  it("lists a real word that is not an alias, with that word first", () => {
+    const r = route("katallage");
+    expect(r.kind).toBe("list");
+    if (r.kind === "list") expect(r.matches[0]).toMatchObject({ rank: "exact", word: { id: "G2643" } });
+  });
   it("lists, and never copies, an English word", () => {
-    for (const input of ["here", "evil", "time", "peter"]) {
+    for (const input of ["here", "evil", "time", "peter", "hi", "team", "goal"]) {
       const r = route(input);
       expect(r.kind, input).toBe("list");
       if (r.kind === "list") {

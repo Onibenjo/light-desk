@@ -34,10 +34,16 @@ describe("normalizeWord", () => {
 });
 
 describe("searchWords", () => {
-  it("finds a lone exact match", () => {
+  it("lists a lone exact spelling first, but never copies it without an alias", () => {
     const r = searchWords(index, "agape");
-    expect(r.exact?.id).toBe("G26");
+    expect(r.exact).toBeNull();
     expect(r.matches[0]).toMatchObject({ rank: "exact" });
+    expect(r.matches[0].word.id).toBe("G26");
+  });
+  it("copies a lone exact spelling when it is an alias", () => {
+    const aliased = buildWordIndex(WORDS, { agape: "G26" });
+    expect(searchWords(aliased, "agape").exact?.id).toBe("G26");
+    expect(searchWords(aliased, "Agápē").exact?.id).toBe("G26");
   });
   it("ranks exact, then starts-with, then close", () => {
     expect(ids("agape")).toEqual(["G26:exact"]);
@@ -66,6 +72,7 @@ describe("searchWords", () => {
     expect(r.matches.map((m) => m.word.id)).toEqual(["G9001", "H1254"]);
   });
   it("finds a word by its pasted script, marks or not", () => {
+    // Pasted script is unambiguous: a lone exact match still copies.
     expect(searchWords(index, "ἀγάπη").exact?.id).toBe("G26");
     expect(searchWords(index, "αγαπη").exact?.id).toBe("G26");
     expect(searchWords(index, "רוח").exact?.id).toBe("H7307");
@@ -80,28 +87,6 @@ describe("searchWords", () => {
   it("caps the list at nine", () => {
     const many = buildWordIndex(Array.from({ length: 20 }, (_, i) => w(`G${i + 1}`, `kata${"abcdefghijklmnopqrst"[i]}`)), {});
     expect(searchWords(many, "kata").matches).toHaveLength(9);
-  });
-});
-
-describe("searchWords with English words", () => {
-  // "logos" and "rea" stand in for KJV words; "dunamis" is an alias.
-  const english = buildWordIndex(WORDS, { dunamis: "G1411", rea: "H7453" }, ["logos", "rea", "dunamis", "agape"].map(normalizeWord));
-  it("never gives a lone match for an English word, but still lists it", () => {
-    const r = searchWords(english, "logos");
-    expect(r.exact).toBeNull();
-    expect(r.matches[0]).toMatchObject({ rank: "exact" });
-    expect(r.matches[0].word.id).toBe("G3056");
-  });
-  it("folds the spelling before checking", () => {
-    expect(searchWords(english, "Agápē").exact).toBeNull();
-    expect(searchWords(english, "Agápē").matches.map((m) => m.word.id)).toContain("G26");
-  });
-  it("still lets an alias copy", () => {
-    expect(searchWords(english, "rea").exact?.id).toBe("H7453");
-    expect(searchWords(english, "doonamis").exact?.id).toBe("G1411");
-  });
-  it("leaves a word that is not English alone", () => {
-    expect(searchWords(english, "ruach").exact?.id).toBe("H7307");
   });
 });
 

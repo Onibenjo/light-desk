@@ -42,7 +42,7 @@ describe("GET /api/words", () => {
     const body = await res.json();
     expect(body.words.length).toBeGreaterThan(13000);
     expect(body.aliases.zoe).toBe("G2222");
-    expect(body.english).toContain("here");
+    expect(body).not.toHaveProperty("english");
     const etag = res.headers.get("etag");
     expect(etag).toBeTruthy();
 

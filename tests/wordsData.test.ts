@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import words from "../src/data/words.json";
 import aliases from "../src/data/wordAliases.json";
-import english from "../src/data/wordEnglish.json";
 import kjv from "../src/data/kjv.json";
 import type { Word } from "../src/lib/wordTypes";
 import { buildWordIndex, normalizeWord, searchWords } from "../src/lib/wordSearch";
@@ -69,33 +68,49 @@ describe("words.json", () => {
     expect(byId.get("G3134")!.meaning).toMatch(/^maranatha/);
     expect(byId.get("G239")!.meaning).toMatch(/^praise ye Jah/);
   });
-  it("never copies a word for an English word in the KJV, unless an alias says which", () => {
-    const index = buildWordIndex(all, aliases, english);
-    const aliasFor = new Map(Object.entries(aliases).map(([spelling, id]) => [normalizeWord(spelling), id]));
-    const distinct = new Set((kjv as string[][][]).flat(2).flatMap((verse) => verse.split(/\s+/)));
+  // A typed spelling copies only through an alias, so whatever is typed, the
+  // word copied is the alias's word or none.
+  const index = buildWordIndex(all, aliases);
+  const aliasFor = new Map(Object.entries(aliases).map(([spelling, id]) => [normalizeWord(spelling), id]));
+  const copiedWrongly = (typed: Iterable<string>) => {
     // A Latin spelling is searched by its folded form alone, so each form is searched once.
     const exactFor = new Map<string, Word | null>();
     const copied: string[] = [];
-    let checked = 0;
-    for (const word of distinct) {
-      if (wordQuery(word)?.kind !== "word") continue;
-      checked++;
+    for (const word of typed) {
       const key = normalizeWord(word);
       if (!exactFor.has(key)) exactFor.set(key, searchWords(index, word).exact);
       const exact = exactFor.get(key);
       if (exact && exact.id !== aliasFor.get(key)) copied.push(`${word} → ${exact.id}`);
     }
-    expect(checked).toBeGreaterThan(10000);
-    expect(copied).toEqual([]);
-    expect(searchWords(index, "agape").exact?.id).toBe("G26");
+    return copied;
+  };
+  it("never copies a word for a word of the KJV, unless an alias says which", () => {
+    const distinct = new Set((kjv as string[][][]).flat(2).flatMap((verse) => verse.split(/\s+/)));
+    const typed = [...distinct].filter((word) => wordQuery(word)?.kind === "word");
+    expect(typed.length).toBeGreaterThan(10000);
+    expect(copiedWrongly(typed)).toEqual([]);
     expect(searchWords(index, "ruach").exact?.id).toBe("H7307");
   }, 60_000);
+  it("never copies a word for modern English, unless an alias says which", () => {
+    const modern = (
+      "hi phone team goal sane nice dad meter sugar china coach beach bus plus boots seeker tom maria rabbit salad peach zoo zone " +
+      "rhyme scene idea crisis character ego okay hello test church pastor bible email service online prayer worship sermon sunday " +
+      "yes no thanks please sorry"
+    ).split(" ");
+    expect(copiedWrongly(modern)).toEqual([]);
+  });
+  it("never copies a word for its own spelling unless that spelling is an alias", () => {
+    const copied: string[] = [];
+    for (const w of all) {
+      const exact = searchWords(index, w.translit).exact;
+      if (exact && !aliasFor.has(normalizeWord(w.translit))) copied.push(`${w.translit} → ${exact.id}`);
+    }
+    expect(copied).toEqual([]);
+  }, 60_000);
   it("gives every alias as the exact match for its spelling", () => {
-    const index = buildWordIndex(all, aliases, english);
     for (const [spelling, id] of Object.entries(aliases)) expect(searchWords(index, spelling).exact?.id, spelling).toBe(id);
   });
   it("searches all the words quickly", () => {
-    const index = buildWordIndex(all, aliases, english);
     const t = performance.now();
     searchWords(index, "doonamiss");
     expect(performance.now() - t).toBeLessThan(100);

@@ -33,7 +33,7 @@ With no keys at all you still get KJV and the log (SQLite file `local.db`). With
 
 ### Rebuilding the words
 
-The Greek and Hebrew words (`src/data/words.json`, `src/data/wordEnglish.json`) are built from Strong's dictionaries and STEPBible data, pinned to the commits listed in `SOURCE_FILES` in `scripts/build-words.mts` (licences in `src/lib/wordSources.ts`). To rebuild, download those exact files into the git-ignored `scripts/.words-src/` and run the build:
+The Greek and Hebrew words (`src/data/words.json`) are built from Strong's dictionaries and STEPBible data, pinned to the commits listed in `SOURCE_FILES` in `scripts/build-words.mts` (licences in `src/lib/wordSources.ts`). To rebuild, download those exact files into the git-ignored `scripts/.words-src/` and run the build:
 
 ```bash
 mkdir -p scripts/.words-src && cd scripts/.words-src
@@ -115,7 +115,6 @@ src/lib/messageEdit.ts    what a message may hold; messageSearch.ts, messageLibr
 src/data/kjv.json         KJV text, public domain
 src/data/words.json       Greek, Hebrew and Aramaic words with Strong's meanings (built by scripts/build-words.mts)
 src/data/wordAliases.json hand-kept spellings preachers use for a word
-src/data/wordEnglish.json search keys that are English words in the KJV: these list, never copy
 src/lib/wordSources.ts    the data sources and licences credited on /diag
 tests/                    vitest
 ```

@@ -29,15 +29,13 @@ export async function fetchWordIndex(fetcher: typeof fetch = fetch): Promise<Wor
     body === null ||
     !("words" in body) ||
     !("aliases" in body) ||
-    !("english" in body) ||
     !Array.isArray(body.words) ||
     typeof body.aliases !== "object" ||
-    body.aliases === null ||
-    !Array.isArray(body.english)
+    body.aliases === null
   ) {
     throw new WordsLoadError(res.status);
   }
-  return buildWordIndex(body.words as Word[], body.aliases as Record<string, string>, body.english as string[]);
+  return buildWordIndex(body.words as Word[], body.aliases as Record<string, string>);
 }
 
 /** Starts after the first paint has had its moment, so it never competes with the first verse. */

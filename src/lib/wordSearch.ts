@@ -18,7 +18,7 @@ const NON_LATIN = /[\p{Script=Greek}\p{Script=Hebrew}]/u;
 
 type Key = { text: string; word: Word };
 type Keys = { sound: Key[]; script: Key[] };
-export type WordIndex = { keys: Keys; byId: Map<string, Word>; pinned: Map<string, Word>; english: Set<string> };
+export type WordIndex = { keys: Keys; byId: Map<string, Word>; pinned: Map<string, Word> };
 
 const stripMarks = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
 
@@ -38,12 +38,7 @@ export function normalizeWord(s: string): string {
 
 const scriptKey = (s: string) => stripMarks(s.toLowerCase()).replace(/[^\p{L}]/gu, "");
 
-/**
- * `english` holds the search keys that are also English words in the KJV
- * (src/data/wordEnglish.json, already folded by normalizeWord). Typed alone,
- * such a key is never a lone match: "here" or "time" must not copy a word.
- */
-export function buildWordIndex(words: Word[], aliases: Record<string, string>, english: string[] = []): WordIndex {
+export function buildWordIndex(words: Word[], aliases: Record<string, string>): WordIndex {
   const byId = new Map(words.map((w) => [w.id, w]));
   const sound: Key[] = [];
   const script: Key[] = [];
@@ -68,7 +63,7 @@ export function buildWordIndex(words: Word[], aliases: Record<string, string>, e
       pinned.set(text, word);
     }
   }
-  return { keys: { sound, script }, byId, pinned, english: new Set(english) };
+  return { keys: { sound, script }, byId, pinned };
 }
 
 export function wordById(index: WordIndex, id: string): Word | null {
@@ -150,7 +145,9 @@ export function searchWords(
     if (at >= 0) matches.splice(at + 1, 1);
     return { matches: matches.slice(0, limit), exact: pin };
   }
-  // An English word lists its matches but never copies one by itself.
-  const exacts = index.english.has(query) ? [] : matches.filter((m) => m.rank === "exact");
+  // A typed spelling copies only through an alias: a lone exact spelling can
+  // still be an everyday English word ("hi", "time"), so it heads the list
+  // instead. A word pasted in its own script cannot be mistaken that way.
+  const exacts = inScript ? matches.filter((m) => m.rank === "exact") : [];
   return { matches: matches.slice(0, limit), exact: exacts.length === 1 ? exacts[0].word : null };
 }

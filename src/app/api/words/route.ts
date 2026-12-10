@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import words from "@/data/words.json";
 import aliases from "@/data/wordAliases.json";
-import english from "@/data/wordEnglish.json";
 import { gate } from "@/lib/sessionGate";
 
 export const runtime = "nodejs";
@@ -16,7 +15,7 @@ const compressed = new Map<string, Buffer>();
 
 function body(encoding: string): Buffer {
   if (!raw) {
-    raw = Buffer.from(JSON.stringify({ words, aliases, english }));
+    raw = Buffer.from(JSON.stringify({ words, aliases }));
     etag = `W/"${createHash("sha1").update(raw).digest("base64url")}"`;
   }
   if (encoding === "identity") return raw;
@@ -32,8 +31,7 @@ function body(encoding: string): Buffer {
 }
 
 /**
- * GET /api/words — every Greek and Hebrew word with its aliases and the search
- * keys that are English words (which list, never copy), in one
+ * GET /api/words — every Greek and Hebrew word with its aliases, in one
  * compressed response, so a word is looked up on the device instead of over the
  * venue's wifi. The ETag turns every later load into a 304.
  */
