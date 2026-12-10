@@ -54,7 +54,19 @@ git hash-object *   # compare with the blob ids in SOURCE_FILES
 cd ../.. && npm run words:build
 ```
 
-The build writes two files from the same downloads: `src/data/words.json` (the words) and `src/data/verseWords.json` (for every verse of the KJV, the Greek or Hebrew words behind it, as `[gloss, id]` pairs, one line per book). Its chapters and verses are numbered as the source numbers the KJV, which in ten chapters is not how `src/data/kjv.json` numbers them (the list is in `tests/verseWordsData.test.ts`). The KJV's notes after Paul's letters and Hebrews ("Written to the Romans from Corinthus…") are not scripture and are left out. The verse lists use the STEPBible English gloss only, and leave out the article, *kai* ("and"), *de* ("but", "and") and the Hebrew object marker. For the New Testament a word is listed when the KJV's text has it; for the Old Testament, the text the translators use (Leningrad with the Qere).
+The build writes two files from the same downloads: `src/data/words.json` (the words) and `src/data/verseWords.json` (for every verse of the KJV, the Greek or Hebrew words behind it, as `[gloss, id]` pairs, one line per book). Its chapters and verses are numbered as the source numbers the KJV, which is how `src/data/kjv.json` numbers them (a test checks every chapter's length). The KJV's notes after Paul's letters and Hebrews ("Written to the Romans from Corinthus…") are not scripture and are left out. The verse lists use the STEPBible English gloss only, and leave out the article, *kai* ("and"), *de* ("but", "and") and the Hebrew object marker. For the New Testament a word is listed when the KJV's text has it; for the Old Testament, the text the translators use (Leningrad with the Qere).
+
+### Rebuilding the KJV text
+
+`src/data/kjv.json` is the King James text and nothing else: no margin notes, psalm titles, Psalm 119 letter headings or epistle subscriptions, in standard numbering. It is rebuilt by `npm run kjv:build` from the previous file (read from git at the commit pinned in `scripts/build-kjv.mts`) and two public KJV texts, downloaded into the git-ignored `scripts/.words-src/kjv/`: `scrollmapper/bible_databases`, `formats/json/KJV.json` at commit `59b18c5af5845728c275d5b7178ad0d024172b1f` (saved as `scrollmapper/KJV.json`), and the whole of `aruljohn/Bible-kjv` at commit `a9aa4e55afbb3e095f57e4b14cd1f22c5ee8d7c9` (saved as `aruljohn/`, one JSON file per book plus `Books.json`); both MIT. The build checks each file's git blob id, and fails unless every verse's letters equal one of the two reference texts' (letters only, ignoring case and punctuation). The one named exception is Joshua 19:2: the previous file reads "Beersheba, or Sheba, and Moladah," (as some printings do) where both references read "and Sheba", so its previous reading is kept whole. The wording is the previous file's for every verse it had. The build takes a verse from a reference text (aruljohn's, and scrollmapper's has the same letters) in 8 verses only: 6 that the previous file lacked, 1 (1 Samuel 20:42) that it held in two pieces with a margin note between them, and Revelation 13:1, whose first clause the previous file had put at the end of 12:18. Everywhere else the reference texts only say where each verse ends.
+
+```bash
+mkdir -p scripts/.words-src/kjv && cd scripts/.words-src/kjv
+GH=https://raw.githubusercontent.com
+mkdir scrollmapper && curl -fsSL -o scrollmapper/KJV.json "$GH/scrollmapper/bible_databases/59b18c5af5845728c275d5b7178ad0d024172b1f/formats/json/KJV.json"
+git clone https://github.com/aruljohn/Bible-kjv.git aruljohn-repo && git -C aruljohn-repo checkout a9aa4e55afbb3e095f57e4b14cd1f22c5ee8d7c9 && mkdir aruljohn && cp aruljohn-repo/*.json aruljohn/ && rm -rf aruljohn-repo
+cd ../../.. && npm run kjv:build
+```
 
 ## Deploy (Vercel + Turso)
 

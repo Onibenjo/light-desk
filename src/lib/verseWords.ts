@@ -3,8 +3,8 @@ export type VerseWord = [gloss: string, id: string];
 
 /**
  * [book][chapter - 1][verse - 1] → the words of that verse. Books in the order of BOOKS;
- * chapters and verses in the KJV's standard numbering, as the source numbers them
- * (which in ten chapters is not kjv.json's: see tests/verseWordsData.test.ts).
+ * chapters and verses in the KJV's standard numbering, which kjv.json shares
+ * (tests/verseWordsData.test.ts checks every chapter's length).
  */
 export type VerseWords = VerseWord[][][][];
 

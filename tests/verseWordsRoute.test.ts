@@ -59,7 +59,7 @@ describe("GET /api/words/verse", () => {
       expect(await res.json()).toEqual({ words: [] });
     });
 
-    it("has the words of a verse kjv.json does not number", async () => {
+    it("has the words of the last verse of Matthew 2, which kjv.json once left out", async () => {
       const res = await get(`?book=${BOOKS.findIndex((b) => b.name === "Matthew")}&chapter=2&verse=23`);
       expect(res.status).toBe(200);
       expect((await res.json()).words).toContainEqual(["A Nazarene", "G3480"]);
