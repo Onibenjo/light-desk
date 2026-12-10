@@ -17,7 +17,7 @@ const button = (html: string, name: string) => html.match(/<button[^>]*>[^]*?<\/
 describe("Words in this verse", () => {
   it("shows the heading, the verse and each row", () => {
     const t = text(render());
-    for (const s of ["Words in this verse", "John 3:16", "1", "loved", "agapē", "ἀγάπη", "love, i.e. affection", "2", "world", "kosmos", "κόσμος", "orderly arrangement", "English here is word for word, so it may differ from the verse above."]) expect(t).toContain(s);
+    for (const s of ["Words in this verse", "John 3:16", "1", "loved", "agapē", "ἀγάπη", "love, i.e. affection", "2", "world", "kosmos", "κόσμος", "orderly arrangement", "English here is word for word, so it may differ from your translation."]) expect(t).toContain(s);
   });
   it("offers the next nine only when there are more", () => {
     const t = text(render({ pages: 3, page: 0 }));

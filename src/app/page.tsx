@@ -436,6 +436,8 @@ export default function Desk() {
         const r: unknown = await res.json().catch(() => null);
         if (!isPassageResult(r)) return fail(UNREADABLE);
         setLocked(false);
+        // A panel opened while this was on its way belongs to the verse it replaces.
+        closePanel();
         setResult(r);
         setCopiedChunk(0);
         const tag = `${r.passage.reference} (${r.passage.translationCode})`;
@@ -523,7 +525,6 @@ export default function Desk() {
     const label = wordLabel(word);
     const only = "only" in how;
     const { text, parts: n, index: i, meta } = cardCopy(word, { reference, only, part: only ? 0 : how.part });
-    const parts = { length: n };
     const name = only ? label : n > 1 ? `${label} · part ${i + 1} of ${n}` : label;
     const ok = await copyTracked(text, name);
     setWordView((v) => (v?.kind === "card" && v.word.id === word.id ? { ...v, copiedPart: !ok ? v.copiedPart : only ? null : i } : v));
@@ -533,8 +534,8 @@ export default function Desk() {
       showToast(
         only
           ? `Copied ${t}, word only — paste in Mixlr`
-          : parts.length > 1
-            ? `Copied ${t} part ${i + 1} of ${parts.length} — paste in Mixlr${i + 1 < parts.length ? `, then copy part ${i + 2}` : ""}`
+          : n > 1
+            ? `Copied ${t} part ${i + 1} of ${n} — paste in Mixlr${i + 1 < n ? `, then copy part ${i + 2}` : ""}`
             : `Copied ${t} — paste in Mixlr`,
         "ok",
       );
@@ -703,10 +704,14 @@ export default function Desk() {
     const showing = panel ? "panel" : (wordView?.kind ?? null);
     const count = panelShown ? panelShown.rows.length : wordView?.kind === "list" ? wordView.matches.length : 0;
     const verse = panel !== null || result !== null || (wordView?.kind === "card" && wordView.from !== undefined);
-    const action: WordKeyAction | null = wordKeyAction(e.key, { inputEmpty: empty, showing, count, verse });
+    const action: WordKeyAction | null = wordKeyAction(e.key, { inputEmpty: empty, showing, count, verse, busy: busy !== null || inFlight.current });
     if (!action) return false;
     // Enter is the form's: it is how "again" is reached from the box.
     if (e.key === "Enter") return false;
+    if (action.type === "ignore") {
+      e.preventDefault();
+      return true;
+    }
     if (action.type === "panel") {
       e.preventDefault();
       panelKey();
@@ -845,7 +850,8 @@ export default function Desk() {
     if (result) {
       // Grouped under the reference, so each title reads once after it and still stands alone in the guide.
       const ref = result.passage.reference;
-      list.push({ id: "next-verse", title: "Copy the next verse", group: ref, keywords: ["next verse", "following"], chord: { key: "+" }, run: nextVerse });
+      // With Words in this verse open, its own Next verse steps the panel; this one would copy and close it.
+      list.push({ id: "next-verse", title: "Copy the next verse", group: ref, keywords: ["next verse", "following"], chord: { key: "+" }, disabled: panel !== null, run: nextVerse });
       list.push({ id: "copy-again", title: "Copy again", group: ref, keywords: [`copy ${ref} again`, "clipboard"], run: () => copyChunk(copiedChunk) });
       list.push({ id: "copy-whole", title: "Copy the whole passage", group: ref, keywords: ["clipboard", "all"], run: copyWhole });
       list.push({ id: "chapter", title: "Open the chapter", group: ref, keywords: ["open the whole chapter", "context"], run: openChapter });
@@ -1386,7 +1392,8 @@ export default function Desk() {
                       {/* An AI-quoted verse was never copied, so there is nothing to copy "again". */}
                       {result.passage.source === "llm" ? "Copy" : "Copy again"}
                     </button>
-                    <button onClick={nextVerse} className="btn">
+                    {/* Off while Words in this verse is open: its own Next verse steps the panel, and this one would copy a verse. */}
+                    <button onClick={nextVerse} disabled={panel !== null} className="btn">
                       Next verse <span className="kbd ml-0.5 hidden pointer-fine:inline-flex">+</span>
                     </button>
                     <button onClick={copyWhole} className="btn">

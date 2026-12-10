@@ -93,7 +93,7 @@ export function WordsInVerse({
       )}
 
       {state === "ready" && rows.length > 0 && (
-        <p className="px-1 font-text text-sm text-[var(--muted)]">English here is word for word, so it may differ from the verse above.</p>
+        <p className="px-1 font-text text-sm text-[var(--muted)]">English here is word for word, so it may differ from your translation.</p>
       )}
     </section>
   );
