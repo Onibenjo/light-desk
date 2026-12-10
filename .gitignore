@@ -49,3 +49,6 @@ SongBooks/
 
 # agent worktrees / local agent state
 .claude/
+
+# downloaded Strong's sources for scripts/build-words.mts
+/scripts/.words-src/

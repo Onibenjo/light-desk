@@ -18,8 +18,6 @@ export type WhatsNewNote = {
 };
 
 export const WHATS_NEW: WhatsNewNote = {
-  id: "service-order-2026-09",
-  text: "New: the service order — set up a service ahead, and its songs and messages wait at the top of Songs and Engagement.",
-  href: "/setlists",
-  linkLabel: "Service orders",
+  id: "words-2026-12",
+  text: "New: Greek and Hebrew words — type the word as you hear it (agape, ruach) and its meaning is copied for Mixlr.",
 };

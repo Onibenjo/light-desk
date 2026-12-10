@@ -9,6 +9,7 @@ Milestone 1: verses. Milestone 2: the message library (the engagement document).
 - **Reference parsing** is local and instant. Sloppy input is fine; single-chapter books (`jude 24`) and glued forms (`1cor13v4`) work. Anything that isn't a reference goes to the description search.
 - **Description search** sends the phrase to an LLM through OpenRouter (Claude Haiku by default; any model via `LLM_MODEL`) and gets back up to 3 candidate references. Press `1`, `2` or `3` to pick. The model never supplies verse text — only the reference.
 - **Verse text** comes from, in order: bundled KJV (public domain, offline) → the Turso cache → YouVersion Platform API → API.Bible → BibleGateway page scrape (last resort; see below) → AI-quoted from the model's memory (last-last resort: shown with a red warning, never auto-copied, never cached — the operator must read it and click Copy; `DISABLE_LLM_FALLBACK=1` turns it off). Everything fetched from a real source is cached, so a verse is only ever fetched once.
+- **Greek and Hebrew words**: type a word as you hear it (`agape`, `ruach`), paste it in its own script, or type a Strong's number (`G26`, `H7307`). The 14,196 bundled words (5,523 Greek, 7,996 Hebrew, 677 Aramaic) load once from `GET /api/words` and are searched on the device. Only a spelling in `src/data/wordAliases.json` (the words preachers commonly name), a Strong's number or a word pasted in its own script copies at once. Anything else typed lists up to nine candidates, an exact spelling first, and nothing is copied until one is picked; no match goes to the verse lookup. The post is three lines (`agapē (ἀγάπη)`, `Greek · Strong's G26`, then Strong's own text). On the empty box Enter copies it again (or its next part), `-` copies the word only, `1` to `9` pick a candidate and `0` searches verses instead. Copies are logged with kind `word`. No AI is involved. The sources and licences are listed on `/diag`.
 - **Formatting**: line 1 reference, line 2 full translation name, then `28. text` one verse per line. Plain text. Passages longer than `MAX_MESSAGE_CHARS` (default 1000) are split into parts with the header repeated.
 - **Keys**: `+` copies the next verse as its own message. **Whole passage** re-copies everything looked up in that range. **Chapter** opens the full chapter so you can click any verse. **Esc** clears.
 - **Log**: everything copied is stored with a timestamp (handover, re-send, and pilot metrics).
@@ -25,9 +26,32 @@ npm install
 cp .env.example .env.local   # fill in what you have; everything is optional locally
 npm run dev                  # http://localhost:3000
 npm test                     # parser + formatter tests
+npm run words:build          # rebuild the word data from scripts/.words-src/ (see Rebuilding the words)
 ```
 
 With no keys at all you still get KJV and the log (SQLite file `local.db`). With no PIN set the app is open in development only; a production deploy with no PINs stays locked.
+
+### Rebuilding the words
+
+The Greek and Hebrew words (`src/data/words.json`) are built from Strong's dictionaries and STEPBible data, pinned to the commits listed in `SOURCE_FILES` in `scripts/build-words.mts` (licences in `src/lib/wordSources.ts`). To rebuild, download those exact files into the git-ignored `scripts/.words-src/` and run the build:
+
+```bash
+mkdir -p scripts/.words-src && cd scripts/.words-src
+GH=https://raw.githubusercontent.com
+curl -fsSL -o strongsgreek.xml "$GH/morphgnt/strongs-dictionary-xml/d9bfaa0122fd92b908ba6521bf016a3a36fd9294/strongsgreek.xml"
+curl -fsSL -o HebrewStrong.xml "$GH/openscriptures/HebrewLexicon/a961acd2be93a96696a3d328b2b01b4ab36d0039/HebrewStrong.xml"
+STEP="$GH/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c"
+curl -fsSL -o tbesh.txt  "$STEP/Lexicons/TBESH%20-%20Translators%20Brief%20lexicon%20of%20Extended%20Strongs%20for%20Hebrew%20-%20STEPBible.org%20CC%20BY.txt"
+AMAL="$STEP/Translators%20Amalgamated%20OT%2BNT"
+curl -fsSL -o tagnt1.txt "$AMAL/TAGNT%20Mat-Jhn%20-%20Translators%20Amalgamated%20Greek%20NT%20-%20STEPBible.org%20CC-BY.txt"
+curl -fsSL -o tagnt2.txt "$AMAL/TAGNT%20Act-Rev%20-%20Translators%20Amalgamated%20Greek%20NT%20-%20STEPBible.org%20CC-BY.txt"
+curl -fsSL -o tahot1.txt "$AMAL/TAHOT%20Gen-Deu%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt"
+curl -fsSL -o tahot2.txt "$AMAL/TAHOT%20Jos-Est%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt"
+curl -fsSL -o tahot3.txt "$AMAL/TAHOT%20Job-Sng%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt"
+curl -fsSL -o tahot4.txt "$AMAL/TAHOT%20Isa-Mal%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt"
+git hash-object *   # compare with the blob ids in SOURCE_FILES
+cd ../.. && npm run words:build
+```
 
 ## Deploy (Vercel + Turso)
 
@@ -89,6 +113,9 @@ src/db/attendance.ts      services and readings; what makes a reading belong to 
 src/app/messages/page.tsx the message library editor (admin)
 src/lib/messageEdit.ts    what a message may hold; messageSearch.ts, messageLibrary.ts beside it
 src/data/kjv.json         KJV text, public domain
+src/data/words.json       Greek, Hebrew and Aramaic words with Strong's meanings (built by scripts/build-words.mts)
+src/data/wordAliases.json hand-kept spellings preachers use for a word
+src/lib/wordSources.ts    the data sources and licences credited on /diag
 tests/                    vitest
 ```
 

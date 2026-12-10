@@ -17,9 +17,9 @@ describe("the current what's-new note", () => {
     expect(WHATS_NEW.id.length).toBeGreaterThan(0);
   });
 
-  it("names the service order in the operator's terms, not the code's", () => {
-    expect(WHATS_NEW.text).toContain("service order");
-    expect(WHATS_NEW.text).not.toContain("setlist");
+  it("names the feature in the operator's terms, not the code's", () => {
+    expect(WHATS_NEW.text).toContain("Greek and Hebrew words");
+    expect(WHATS_NEW.text).not.toMatch(/concordance|lexicon|Strong/i);
   });
 
   it("follows the voice guide: sentence case content, no exclamation marks, no device-specific verbs", () => {
@@ -29,8 +29,8 @@ describe("the current what's-new note", () => {
     expect(WHATS_NEW.text.toLowerCase()).not.toContain("oops");
   });
 
-  it("links to the service orders page, with a label", () => {
-    expect(WHATS_NEW.href).toBe("/setlists");
-    expect(WHATS_NEW.linkLabel).toBeTruthy();
+  it("has no link, so it names nothing to go to", () => {
+    expect(WHATS_NEW.href).toBeUndefined();
+    expect(WHATS_NEW.linkLabel).toBeUndefined();
   });
 });

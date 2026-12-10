@@ -26,6 +26,8 @@ The words the interface uses, so every screen says the same thing the same way. 
 | copy | what the app does: puts text on the clipboard | send (the app does not send anything) |
 | paste in Mixlr | what the operator does next | post it, send it |
 | verse, passage, chapter | Bible text; a passage is a range | |
+| word | a Greek or Hebrew word that was looked up | term, entry |
+| meaning | a word's definition, copied as the third line of its post | definition, gloss |
 | song | a songbook entry | track, hymn |
 | section | one numbered part of a song, copied as one Mixlr post | verse (ambiguous with Bible verses), slide |
 | message | one entry in the engagement library | announcement (that is one section of the library) |
@@ -54,6 +56,8 @@ The words the interface uses, so every screen says the same thing the same way. 
 | report | the attendance text copied for WhatsApp | summary, export |
 | network PIN | the PIN that opens /branches to add or rename a branch and change its PINs | super admin PIN, master PIN |
 
+The interface never says "concordance" or "lexicon". "Strong's" appears only as the name of the source.
+
 "Post" may appear once as an explanation of what a part is ("each part is one post in the Mixlr chat"). Everywhere else the noun is "part".
 
 The code does not follow this sheet. Identifiers, files, routes and API paths stay `setlist` and `messages` (`/setlists`, `SetlistBar`, `/api/messages`); only what the operator reads says "service order" and "Engagement". Renaming both at once would have made the diff unreadable and the URLs people have bookmarked dead, and the code words are not wrong — they are just not the operator's.
@@ -79,6 +83,8 @@ The code does not follow this sheet. Identifiers, files, routes and API paths st
 | Pasted setlist with no songs | Couldn't find any songs |
 | Pasted order that will overwrite one | This will replace the existing order |
 | Songs left out of a saved order | Not in song bank yet |
+| Copying only the first two lines of a word's post | Copy word only |
+| Sending a typed word to the verse lookup instead | Search verses for “…” instead (the word in the quotes) |
 | Examples under the verse box before a lookup | Try (they fill the box; they never look up or copy) |
 
 ## States
