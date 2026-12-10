@@ -501,7 +501,7 @@ export default function Desk() {
     const text = only ? wordOnly(word) : parts[i];
     const name = only ? label : parts.length > 1 ? `${label} · part ${i + 1} of ${parts.length}` : label;
     const ok = await copyTracked(text, name);
-    setWordView((v) => (v?.kind === "card" && v.word.id === word.id ? { ...v, copiedPart: ok && !only ? i : null } : v));
+    setWordView((v) => (v?.kind === "card" && v.word.id === word.id ? { ...v, copiedPart: !ok ? v.copiedPart : only ? null : i } : v));
     if (ok) {
       const meta: Record<string, unknown> = { strongs: word.id, wordOnly: only };
       if (!only && i > 0) meta.part = i + 1;
@@ -752,6 +752,15 @@ export default function Desk() {
         { keys: "+", label: "Copy the next verse" },
         { keys: "1 2 3", label: "Copy a possible verse" },
         { keys: "Esc", label: "Clear the box and close the lists" },
+      ],
+    },
+    {
+      group: "Looking up a word",
+      items: [
+        { keys: "↵", label: "Copy the word again, with the box empty" },
+        { keys: "-", label: "Copy the word only" },
+        { keys: "1–9", label: "Pick a word from the list" },
+        { keys: "0", label: "Search verses instead" },
       ],
     },
     {
