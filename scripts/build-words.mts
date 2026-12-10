@@ -16,7 +16,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { buildWords, cleanMeaning, tidy, uniqueWords, verseWordOf, type RawEntry } from "../src/lib/wordBuild.ts";
+import { buildWords, cleanMeaning, tidy, scriptKey, uniqueWords, verseWordOf, type RawEntry } from "../src/lib/wordBuild.ts";
 import { BOOKS } from "../src/lib/books.ts";
 import type { VerseWord, VerseWords } from "../src/lib/verseWords.ts";
 
@@ -205,7 +205,7 @@ function bookOf(code: string): number {
  * square brackets give the KJV's. A verse 0 is a Psalm title, which the KJV
  * does not number.
  */
-function* verseRows(file: keyof typeof SOURCE_FILES, greek: boolean): Generator<[book: number, chapter: number, verse: number, row: { gloss: string; strongs: string }]> {
+function* verseRows(file: keyof typeof SOURCE_FILES, greek: boolean): Generator<[book: number, chapter: number, verse: number, row: { gloss: string; strongs: string; lemma: string }]> {
   // Greek: keep a word when the KJV's text has it, whatever the edition letters
   // after "=" say about the others (N = Nestle-Aland, K = the KJV's Textus
   // Receptus, O = others; lower case = a minor spelling difference). So any K or
@@ -225,11 +225,37 @@ function* verseRows(file: keyof typeof SOURCE_FILES, greek: boolean): Generator<
     // Greek: gloss in column 3, "G0025=V-AAI-3S" in column 4. Hebrew: gloss in
     // column 4, tagging in column 5 with the root word in braces (the first, if two).
     const strongs = greek ? (c[3] ?? "") : (/\{(H\d+)/.exec(c[4] ?? "")?.[1] ?? "");
-    yield [bookOf(m[1]), chapter, verse, { gloss: (greek ? c[2] : c[3]) ?? "", strongs }];
+    // The dictionary form: Greek column 5 ("ἀγαπάω=to love"); Hebrew, the first
+    // "{H1254A=בָּרָא=to create}" of the expanded tags in column 12.
+    const lemma = greek ? (c[4] ?? "").split("=")[0] : (/\{H\d+[A-Za-z]?=([^=}]+)=/.exec(c[11] ?? "")?.[1] ?? "");
+    yield [bookOf(m[1]), chapter, verse, { gloss: (greek ? c[2] : c[3]) ?? "", strongs, lemma }];
   }
 }
 
-function readVerseWords(known: ReadonlySet<string>, shape: string[][][]): { data: VerseWords; outside: number } {
+function readVerseWords(
+  wordList: { id: string; script: string }[],
+  shape: string[][][],
+): { data: VerseWords; outside: number; recovered: number; dropped: Map<string, { count: number; lemma: string }> } {
+  const known: ReadonlySet<string> = new Set(wordList.map((w) => w.id));
+  // Words by language and script, marks stripped, for numbers STEPBible uses and words.json does not.
+  const byKey = new Map<string, string[]>();
+  for (const w of wordList) {
+    const key = `${w.id[0]}:${scriptKey(w.script)}`;
+    byKey.set(key, [...(byKey.get(key) ?? []), w.id]);
+  }
+  let recovered = 0;
+  const dropped = new Map<string, { count: number; lemma: string }>();
+  const byScript = (lemma: string, lang: "G" | "H") => {
+    // A few Greek rows give several forms ("ἔπω, ἐρῶ, εἶπον"); the first that names one word wins.
+    for (const form of lemma.split(/,\s*/)) {
+      const ids = byKey.get(`${lang}:${scriptKey(form)}`);
+      if (ids?.length === 1) {
+        recovered++;
+        return ids[0];
+      }
+    }
+    return null;
+  };
   const data: VerseWords = shape.map((chapters) => chapters.map((verses) => verses.map(() => [] as VerseWord[])));
   let outside = 0;
   const files: [keyof typeof SOURCE_FILES, boolean][] = [
@@ -238,14 +264,21 @@ function readVerseWords(known: ReadonlySet<string>, shape: string[][][]): { data
   ];
   for (const [file, greek] of files) {
     for (const [book, chapter, verse, row] of verseRows(file, greek)) {
-      const word = verseWordOf(row, known);
-      if (!word) continue;
+      const word = verseWordOf(row, known, byScript);
+      if (!word) {
+        const id = /^([GH])0*(\d+)/.exec(row.strongs);
+        if (id && !known.has(`${id[1]}${id[2]}`)) {
+          const key = `${id[1]}${id[2]}`;
+          dropped.set(key, { count: (dropped.get(key)?.count ?? 0) + 1, lemma: row.lemma });
+        }
+        continue;
+      }
       const list = data[book]?.[chapter - 1]?.[verse - 1];
       if (list) list.push(word);
       else outside++; // a Psalm title, or a verse the KJV numbers differently
     }
   }
-  return { data: data.map((chapters) => chapters.map((verses) => verses.map(uniqueWords))), outside };
+  return { data: data.map((chapters) => chapters.map((verses) => verses.map(uniqueWords))), outside, recovered, dropped };
 }
 
 const raw = [...readGreek(), ...readHebrew()];
@@ -264,9 +297,14 @@ console.log(`${words.filter((w) => w.count === 0).length} words with count 0`);
 
 // verseWords.json: one compact line per book, in the order of BOOKS and kjv.json.
 const kjv = JSON.parse(readFileSync(join(import.meta.dirname, "../src/data/kjv.json"), "utf8")) as string[][][];
-const verses = readVerseWords(new Set(words.map((w) => w.id)), kjv);
+const verses = readVerseWords(words, kjv);
 const verseFile = join(import.meta.dirname, "../src/data/verseWords.json");
 writeFileSync(verseFile, "[\n" + verses.data.map((b) => JSON.stringify(b)).join(",\n") + "\n]\n");
+const droppedRows = [...verses.dropped.values()].reduce((n, d) => n + d.count, 0);
+console.log(`${verses.recovered} rows with a number words.json lacks were found by their dictionary form, ${droppedRows} still dropped; most frequent:`);
+for (const lang of ["G", "H"]) {
+  [...verses.dropped.entries()].filter(([id]) => id[0] === lang).sort((a, b) => b[1].count - a[1].count).slice(0, 10).forEach(([id, d]) => console.log(`  ${id} ${d.count} ${d.lemma}`));
+}
 const all = verses.data.flat(2);
 const none = all.filter((v) => v.length === 0).length;
 console.log(`${all.length - none} verses with words, ${none} verses of the KJV with none, ${verses.outside} source words outside the KJV's verses`);

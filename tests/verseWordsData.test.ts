@@ -16,6 +16,10 @@ describe("verseWords.json", () => {
     expect(ids("John", 3, 16)).toEqual(expect.arrayContaining(["G25", "G2316", "G2889"]));
     expect(ids("Psalms", 23, 1)).toContain("H7462");
   });
+  it("keeps words STEPBible numbers differently, by their dictionary form", () => {
+    expect(ids("Romans", 8, 28)).toContain("G1492"); // "We know": G6063 in the source
+    expect(ids("John", 3, 2)).toContain("G1492");
+  });
   it("uses English verse numbering", () => {
     expect(ids("Psalms", 51, 1)).toContain("H2603"); // "Have mercy": 51:3 in Hebrew
   });

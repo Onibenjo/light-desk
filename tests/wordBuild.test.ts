@@ -94,6 +94,16 @@ describe("verse words", () => {
     expect(cleanGloss("in/ beginning")).toBe("in beginning");
     expect(cleanGloss("  he  created ")).toBe("he created");
   });
+  it("strips punctuation and quote marks from the ends, not the inside", () => {
+    expect(cleanGloss("world,")).toBe("world");
+    expect(cleanGloss("He gave,")).toBe("He gave");
+    expect(cleanGloss("eternal.")).toBe("eternal");
+    expect(cleanGloss("Philip:")).toBe("Philip");
+    expect(cleanGloss("\u201Cwhy?\u201D")).toBe("why");
+    expect(cleanGloss("'Abba!'")).toBe("Abba");
+    expect(cleanGloss("God's")).toBe("God's");
+    expect(cleanGloss("so, then")).toBe("so, then");
+  });
   it("reads a Greek and a Hebrew row", () => {
     expect(verseWordOf({ gloss: "loved", strongs: "G0025" }, known)).toEqual(["loved", "G25"]);
     expect(verseWordOf({ gloss: "he created", strongs: "H1254A" }, known)).toEqual(["he created", "H1254"]);
@@ -102,6 +112,15 @@ describe("verse words", () => {
     expect(verseWordOf({ gloss: "<the>", strongs: "G3588" }, known)).toBeNull();
     expect(verseWordOf({ gloss: "x", strongs: "G9999" }, known)).toBeNull();
     expect(verseWordOf({ gloss: " ", strongs: "G0025" }, known)).toBeNull();
+  });
+  it("finds a word STEPBible numbers differently by its dictionary form", () => {
+    const byScript = (lemma: string, lang: "G" | "H") => (lang === "G" && lemma === "εἴδω" ? "G1492" : null);
+    const withKnow = new Set([...known, "G1492"]);
+    expect(verseWordOf({ gloss: "we know", strongs: "G6063", lemma: "εἴδω" }, withKnow, byScript)).toEqual(["we know", "G1492"]);
+    expect(verseWordOf({ gloss: "x", strongs: "G6063", lemma: "nothing" }, withKnow, byScript)).toBeNull();
+    expect(verseWordOf({ gloss: "x", strongs: "H9999", lemma: "אחד" }, withKnow, byScript)).toBeNull();
+    expect(verseWordOf({ gloss: "x", strongs: "G6063" }, withKnow, byScript)).toBeNull();
+    expect(verseWordOf({ gloss: "loved", strongs: "G0025", lemma: "εἴδω" }, known, byScript)).toEqual(["loved", "G25"]);
   });
   it("keeps the first of a repeated word", () => {
     expect(uniqueWords([["loved", "G25"], ["God", "G2316"], ["he loved", "G25"]])).toEqual([["loved", "G25"], ["God", "G2316"]]);

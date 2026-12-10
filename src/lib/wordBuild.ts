@@ -108,17 +108,29 @@ export function buildWords(raw: RawEntry[], hebrewTranslit: Record<string, strin
 /** Words too common to be worth listing in a verse: the article, "and" (kai), "but/and" (de), the Hebrew object marker. */
 export const SKIP_IN_VERSE: ReadonlySet<string> = new Set(["G3588", "G2532", "G1161", "H853"]);
 
-/** A source gloss as plain text: brackets removed, "/" (the source's prefix separator) as a space. */
+const EDGE_PUNCTUATION = /^[\s,.;:!?"'\u2018\u2019\u201C\u201D]+|[\s,.;:!?"'\u2018\u2019\u201C\u201D]+$/g;
+
+/** A source gloss as plain text: brackets removed, "/" (the source's prefix separator) as a space, punctuation and quote marks trimmed from the ends. */
 export function cleanGloss(raw: string): string {
-  return tidy(raw.replace(/[[\]<>]/g, "").replace(/\//g, " "));
+  return tidy(raw.replace(/[[\]<>]/g, "").replace(/\//g, " ")).replace(EDGE_PUNCTUATION, "");
+}
+
+/** A dictionary form for comparing: marks (accents, vowel points, cantillation) stripped, lower-cased. */
+export function scriptKey(script: string): string {
+  return script.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
 /** One source row → a verse word, or null when the row is not a word we list. */
-export function verseWordOf(row: { gloss: string; strongs: string }, known: ReadonlySet<string>): VerseWord | null {
+export function verseWordOf(
+  row: { gloss: string; strongs: string; lemma?: string },
+  known: ReadonlySet<string>,
+  byScript?: (lemma: string, lang: "G" | "H") => string | null,
+): VerseWord | null {
   const m = /^([GH])0*(\d+)/.exec(row.strongs);
   if (!m) return null;
-  const id = `${m[1]}${m[2]}`;
-  if (SKIP_IN_VERSE.has(id) || !known.has(id)) return null;
+  // A number words.json lacks (STEPBible's extended numbers) is found by the word's dictionary form.
+  const id = known.has(`${m[1]}${m[2]}`) ? `${m[1]}${m[2]}` : row.lemma ? byScript?.(row.lemma, m[1] as "G" | "H") : null;
+  if (!id || SKIP_IN_VERSE.has(id) || !known.has(id)) return null;
   const gloss = cleanGloss(row.gloss);
   return gloss ? [gloss, id] : null;
 }
