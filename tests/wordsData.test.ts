@@ -39,9 +39,11 @@ describe("words.json", () => {
       expect(searchWords(index, q).exact, q).toBeNull();
     }
     expect(searchWords(index, "agape").exact?.id).toBe("G26");
-    // Three Strong's entries share the spelling "ruach", so none is a lone match;
-    // the commonest sense must lead the list.
-    expect(searchWords(index, "ruach").matches[0].word.id).toBe("H7307");
+    expect(searchWords(index, "ruach").exact?.id).toBe("H7307");
+  });
+  it("gives every alias as the exact match for its spelling", () => {
+    const index = buildWordIndex(all, aliases);
+    for (const [spelling, id] of Object.entries(aliases)) expect(searchWords(index, spelling).exact?.id, spelling).toBe(id);
   });
   it("searches all the words quickly", () => {
     const index = buildWordIndex(all, aliases);

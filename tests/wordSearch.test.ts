@@ -59,6 +59,12 @@ describe("searchWords", () => {
     expect(r.exact).toBeNull();
     expect(r.matches.map((m) => m.word.id)).toEqual(["H1254", "G9001"]);
   });
+  it("lets an alias pick the word when several share a spelling", () => {
+    const pinned = buildWordIndex(WORDS, { bara: "G9001" });
+    const r = searchWords(pinned, "bara");
+    expect(r.exact?.id).toBe("G9001");
+    expect(r.matches.map((m) => m.word.id)).toEqual(["G9001", "H1254"]);
+  });
   it("finds a word by its pasted script, marks or not", () => {
     expect(searchWords(index, "ἀγάπη").exact?.id).toBe("G26");
     expect(searchWords(index, "αγαπη").exact?.id).toBe("G26");

@@ -18,7 +18,7 @@ const NON_LATIN = /[\p{Script=Greek}\p{Script=Hebrew}]/u;
 
 type Key = { text: string; word: Word };
 type Keys = { sound: Key[]; script: Key[] };
-export type WordIndex = { keys: Keys; byId: Map<string, Word> };
+export type WordIndex = { keys: Keys; byId: Map<string, Word>; pinned: Map<string, Word> };
 
 const stripMarks = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
 
@@ -42,6 +42,7 @@ export function buildWordIndex(words: Word[], aliases: Record<string, string>): 
   const byId = new Map(words.map((w) => [w.id, w]));
   const sound: Key[] = [];
   const script: Key[] = [];
+  const pinned = new Map<string, Word>();
   for (const word of words) {
     const seen = new Set<string>();
     for (const raw of [word.translit, word.strongs]) {
@@ -57,9 +58,12 @@ export function buildWordIndex(words: Word[], aliases: Record<string, string>): 
   for (const [spelling, id] of Object.entries(aliases)) {
     const word = byId.get(id);
     const text = normalizeWord(spelling);
-    if (word && text) sound.push({ text, word });
+    if (word && text) {
+      sound.push({ text, word });
+      pinned.set(text, word);
+    }
   }
-  return { keys: { sound, script }, byId };
+  return { keys: { sound, script }, byId, pinned };
 }
 
 export function wordById(index: WordIndex, id: string): Word | null {
@@ -116,6 +120,14 @@ export function searchWords(
       b.word.count - a.word.count ||
       (a.word.id < b.word.id ? -1 : a.word.id > b.word.id ? 1 : 0),
   );
+  // An alias pins the word people mean when several share the spelling.
+  const pin = inScript ? undefined : index.pinned.get(query);
+  if (pin) {
+    const at = matches.findIndex((m) => m.word === pin);
+    matches.unshift({ word: pin, rank: "exact" });
+    if (at >= 0) matches.splice(at + 1, 1);
+    return { matches: matches.slice(0, limit), exact: pin };
+  }
   const exacts = matches.filter((m) => m.rank === "exact");
   return { matches: matches.slice(0, limit), exact: exacts.length === 1 ? exacts[0].word : null };
 }
