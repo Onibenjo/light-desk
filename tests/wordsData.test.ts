@@ -13,6 +13,9 @@ describe("words.json", () => {
     expect(all.filter((w) => w.lang === "Greek").length).toBeGreaterThan(5000);
     expect(all.filter((w) => w.lang !== "Greek").length).toBeGreaterThan(8000);
     expect(all.some((w) => w.lang === "Aramaic")).toBe(true);
+    expect(byId.get("H426")!.lang).toBe("Aramaic");
+    expect(byId.get("H1247")!.lang).toBe("Aramaic");
+    expect(byId.get("H7307")!.lang).toBe("Hebrew");
   });
   it("has the words the spec names", () => {
     expect(byId.get("G26")).toMatchObject({ lang: "Greek", translit: "agapē" });

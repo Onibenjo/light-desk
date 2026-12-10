@@ -57,7 +57,7 @@ function readHebrew(): RawEntry[] {
     if (!w) continue;
     out.push({
       id,
-      lang: attr(w[1], "xml:lang") === "arc" ? "Aramaic" : "Hebrew",
+      lang: attr(w[1], "xml:lang") === "arc" || /<source>\s*\(Aramaic\)/.test(chunk) ? "Aramaic" : "Hebrew",
       script: decode(w[2]),
       translit: attr(w[1], "xlit"),
       meaning: plain(/<meaning>([\s\S]*?)<\/meaning>/.exec(chunk)?.[1] ?? ""),
