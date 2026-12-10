@@ -36,9 +36,11 @@ The box placeholder becomes `rom 8 28  ·  agape  ·  or describe it`.
 
 Input is read in this order:
 
-1. A reference or a translation code (`rom 8 28`, `john`, `amp`): as today.
+1. A reference, a book name or a translation code (`rom 8 28`, `john`, `amp`):
+   as today.
 2. A Strong's number (`G26`, `g26`, `H7307`): that word, copied at once.
-3. A single word: checked against the words. See "Matching".
+3. A single word, typed by ear or pasted in its own script: checked against
+   the words. See "Matching".
 4. Anything else: the description search, as today.
 
 For a single word there are three outcomes:
@@ -49,7 +51,7 @@ For a single word there are three outcomes:
   nine candidates. Each row shows the transliteration, the script, the language
   and the start of the meaning. 1 to 9 picks one and copies it. Nothing is
   copied until a row is picked. The last row, after the candidates, is
-  **Search verses for "doonamis" instead**, which sends the word to the
+  **Search verses for "doonamis" instead** (0), which sends the word to the
   description search.
 - **No match** (`grace`, `shekinah`): straight to the description search, as
   today.
@@ -66,12 +68,15 @@ ruach or rea).
 
 Two copy actions:
 
-- **Copy** (Enter on lookup, C to copy again): the whole post.
-- **Copy word only** (O): the first two lines, without the meaning. For when
-  the Pastor gives their own meaning and the operator wants the spelling in the
-  chat without contradicting the Pastor.
+- **Copy** (Enter on lookup; Enter again on the empty box copies it again, or
+  the next part): the whole post.
+- **Copy word only** (`-` on the empty box): the first two lines, without the
+  meaning. For when the Pastor gives their own meaning and the operator wants
+  the spelling in the chat without contradicting the Pastor.
 
-On a phone both are buttons.
+On a phone both are buttons. Neither is a letter key: the desk returns focus
+to the box after every copy, so a letter would swallow the start of the next
+word.
 
 ### The post
 
@@ -92,7 +97,7 @@ repeated, the same way a long passage is.
 
 ### Words in this verse (second pull request)
 
-With a verse on screen, W opens **Words in this verse**: the Greek or Hebrew
+With a verse on screen, a key (chosen in that pull request's plan; not a letter) opens **Words in this verse**: the Greek or Hebrew
 words behind that verse, in verse order, each with the KJV English word it
 stands behind. 1 to 9 copies one; a verse with more than nine words pages. The
 list comes from the KJV, so its English may differ slightly from the NKJV
@@ -181,7 +186,7 @@ source and licence. Never in the chat post.
 
 ### Shape
 
-A build script, `scripts/build-words.ts`, reads the downloaded sources and
+A build script, `scripts/build-words.mts` (rules in `src/lib/wordBuild.ts`), reads the downloaded sources and
 writes `src/data/words.json`, one entry per Strong's number:
 
 ```ts
@@ -222,14 +227,14 @@ sending it all to the browser.
 
 | Unit | Does | Depends on |
 | --- | --- | --- |
-| `scripts/build-words.ts` | Sources → `words.json` (and `verseWords.json`) | downloaded sources |
+| `scripts/build-words.mts`, `src/lib/wordBuild.ts` | Sources → `words.json` (and `verseWords.json`) | downloaded sources |
 | `src/lib/wordSearch.ts` | `normalizeWord`, `buildWordIndex`, `searchWords(index, input)` → ranked matches and whether the top one is a lone exact match | nothing |
 | `src/lib/wordFormat.ts` | `formatWord(word, { reference?, wordOnly? })` and splitting into parts | `MAX_MESSAGE_CHARS` |
-| `src/lib/reference.ts` | `parseInput` gains a `word` kind for Strong's numbers and single words that are not references or translation codes | books, translations |
+| `src/lib/wordInput.ts` | `wordQuery`: is the input a Strong's number or a single word that is not a book or a translation code; `wordKeyAction`: which key does what. Browser-safe: the browser never calls `parseInput`, and `reference.ts` carries the KJV | books, translations |
 | `GET /api/words` | Serves `words.json`, long-cached, behind the session gate | `sessionGate` |
 | `src/app/useWords.ts` | Loads the words once and exposes `search` | `/api/words`, `wordSearch` |
 | `src/app/WordCard.tsx`, `WordCandidates.tsx` | The card and the candidate list | `wordFormat`, `useMessageCopy` pattern |
-| `src/app/page.tsx` | Routes a `word` input to the word flow; O key; log entry | all of the above |
+| `src/app/page.tsx` | Routes a word input to the word flow; keys; log entry | all of the above |
 
 `page.tsx` is already 1,300 lines. The word flow goes in its own components
 and hook; the page only gains the routing and the key.
@@ -245,9 +250,10 @@ Added to `docs/ui-copy.md`:
 The interface never says "concordance" or "lexicon". "Strong's" appears only
 as the name of the source.
 
-Keys: Enter, 1 to 9, C, O, and W in the second pull request. Bare keys are
-checked for clashes with the desk's existing ones when building; if O or W is
-taken on the desk, the plan names a replacement and this document is updated.
+Keys, all on the empty box: Enter (copy again), `-` (word only), 1 to 9 (pick),
+0 (search verses instead). C and O were dropped while planning, for the reason
+above. The same applies to W: the second pull request's plan must pick a
+non-letter key for Words in this verse.
 
 ## Tests
 
@@ -256,8 +262,9 @@ taken on the desk, the plan names a replacement and this document is updated.
   aliases; ties broken by count; no match.
 - `wordFormat`: the three-line post; word only; with a reference; Aramaic
   label; a long meaning split into parts with the header repeated.
-- `parseInput`: `john`, `amp`, `rom 8 28` unchanged; `G26`, `h7307`, `agape`
-  give `word`; two or more words give a description.
+- `wordQuery`: `john`, `amp`, `rom 8 28` are left alone; `G26`, `h7307`, `agape`
+  are words; two or more words are left alone. `wordKeyAction`: no letter key
+  ever acts.
 - Build script: a fixture of a few entries per language produces the expected
   `Word` rows, including the Greek accent rule and the Hebrew fallback.
 - `/api/words`: refused without a session.
@@ -265,7 +272,7 @@ taken on the desk, the plan names a replacement and this document is updated.
 ## Delivery
 
 1. **Pull request 1**: data build, matching, the post, the card and candidate
-   list, O, log, `/diag` credits, `docs/ui-copy.md`, `PRODUCT.md`, a What's New
+   list, word only, log, `/diag` credits, `docs/ui-copy.md`, `PRODUCT.md`, a What's New
    entry.
 2. **Pull request 2**: Words in this verse.
 
