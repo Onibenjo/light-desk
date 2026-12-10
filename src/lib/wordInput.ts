@@ -20,18 +20,28 @@ export type WordKeyAction =
   | { type: "pick"; index: number } // 0-based
   | { type: "verses" } // search verses instead
   | { type: "again" } // copy the word on screen again
-  | { type: "wordOnly" };
+  | { type: "wordOnly" }
+  | { type: "panel" } // open Words in this verse, or its next nine
+  | { type: "step"; delta: -1 | 1 }; // previous or next verse, with the panel open
 
 /**
  * Keys that act on the word flow. Only ever fires with the box empty, and
  * never on a letter: focus returns to the box after every copy, so a letter
- * shortcut would swallow the first letter of the next word typed.
+ * shortcut would swallow the first letter of the next word typed. `verse` is
+ * true when a verse is on screen, or the card showing was picked from one.
  */
 export function wordKeyAction(
   key: string,
-  ctx: { inputEmpty: boolean; showing: "card" | "list" | null; count: number },
+  ctx: { inputEmpty: boolean; showing: "card" | "list" | "panel" | null; count: number; verse: boolean },
 ): WordKeyAction | null {
   if (!ctx.inputEmpty) return null;
+  if (key === "." && ctx.verse && ctx.showing !== "list") return { type: "panel" };
+  if (ctx.showing === "panel") {
+    if (/^[1-9]$/.test(key) && Number(key) <= ctx.count) return { type: "pick", index: Number(key) - 1 };
+    if (key === "ArrowRight") return { type: "step", delta: 1 };
+    if (key === "ArrowLeft") return { type: "step", delta: -1 };
+    return null;
+  }
   if (ctx.showing === "list") {
     if (key === "0") return { type: "verses" };
     if (/^[1-9]$/.test(key) && Number(key) <= ctx.count) return { type: "pick", index: Number(key) - 1 };

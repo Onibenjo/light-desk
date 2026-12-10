@@ -18,6 +18,9 @@ import { useWords } from "./useWords";
 import { wordKeyAction, type WordKeyAction } from "@/lib/wordInput";
 import { wordRoute, wordsNotLoaded } from "@/lib/wordRoute";
 import { wordLabel, wordOnly, wordParts } from "@/lib/wordFormat";
+import { WordsInVerse } from "./WordsInVerse";
+import { panelPage, panelRows, stepVerse, verseLabel, verseSpan, type PanelRow } from "@/lib/versePanel";
+import type { VerseWord } from "@/lib/verseWords";
 import type { Word } from "@/lib/wordTypes";
 import type { WordMatch } from "@/lib/wordSearch";
 import ThemeToggle from "./ThemeToggle";
@@ -60,7 +63,18 @@ type Passage = {
 };
 type PassageResult = { passage: Passage; text: string; chunks: string[]; ms: number; ref: Ref };
 type Candidate = { label: string; why: string; ref: Ref };
-type WordView = { kind: "card"; word: Word; copiedPart: number | null } | { kind: "list"; query: string; matches: WordMatch[] };
+/** The verse a word was picked from in Words in this verse, and the verses that panel may step through. */
+type VerseFrom = { book: number; chapter: number; verse: number; span: { first: number; last: number } };
+type WordView = { kind: "card"; word: Word; copiedPart: number | null; from?: VerseFrom } | { kind: "list"; query: string; matches: WordMatch[] };
+type Panel = VerseFrom & { page: number; load: { state: "loading" } | { state: "ready"; entries: VerseWord[] } | { state: "failed"; failure: string } };
+
+function isVerseWord(data: unknown): data is VerseWord {
+  return Array.isArray(data) && data.length === 2 && typeof data[0] === "string" && typeof data[1] === "string";
+}
+
+function referenceOf(from: VerseFrom): string {
+  return verseLabel(BOOKS[from.book].name, from.chapter, from.verse);
+}
 
 const SOURCE_OPTIONS: { value: string; label: string }[] = [
   { value: "auto", label: "Auto" },
@@ -171,6 +185,14 @@ export default function Desk() {
   const [chapter, setChapter] = useState<Passage | null>(null);
   const [wordView, setWordView] = useState<WordView | null>(null);
   const words = useWords();
+  const [panel, setPanel] = useState<Panel | null>(null);
+  // Tells one fetch of the panel's words from another: only the latest may answer.
+  const panelToken = useRef(0);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closePanel = useCallback(() => {
+    panelToken.current++;
+    setPanel(null);
+  }, []);
   const [recent, setRecent] = useState<RecentVerse[]>([]);
   // Set when a request is refused by the PIN gate (the PIN changed, or the
   // cookie is gone); cleared by the next request that gets through.
@@ -391,6 +413,7 @@ export default function Desk() {
       setBusy(q);
       setCandidates(null);
       setWordView(null);
+      closePanel();
       try {
         let res: Response;
         try {
@@ -453,6 +476,7 @@ export default function Desk() {
       setBusy(phrase);
       setResult(null);
       setWordView(null);
+      closePanel();
       try {
         let res: Response;
         try {
@@ -480,7 +504,7 @@ export default function Desk() {
         refocus();
       }
     },
-    [showToast, fail, logSend, refocus],
+    [showToast, fail, logSend, refocus, closePanel],
   );
 
   /** Set the translation, and copy whatever verse is already on screen again in it. */
@@ -494,17 +518,19 @@ export default function Desk() {
   );
 
   /** Copies one part of a word's post and says so; `only` copies just its two header lines. */
-  async function copyWord(word: Word, how: { part: number } | { only: true }) {
-    const parts = wordParts(word);
+  async function copyWord(word: Word, how: { part: number } | { only: true }, from?: VerseFrom) {
+    const reference = from ? referenceOf(from) : undefined;
+    const parts = wordParts(word, { reference });
     const label = wordLabel(word);
     const only = "only" in how;
     const i = only ? 0 : how.part;
-    const text = only ? wordOnly(word) : parts[i];
+    const text = only ? wordOnly(word, reference) : parts[i];
     const name = only ? label : parts.length > 1 ? `${label} · part ${i + 1} of ${parts.length}` : label;
     const ok = await copyTracked(text, name);
     setWordView((v) => (v?.kind === "card" && v.word.id === word.id ? { ...v, copiedPart: !ok ? v.copiedPart : only ? null : i } : v));
     if (ok) {
       const meta: Record<string, unknown> = { strongs: word.id, wordOnly: only };
+      if (reference) meta.reference = reference;
       if (!only && i > 0) meta.part = i + 1;
       logSend("word", label, text, meta);
       const t = word.translit;
@@ -524,23 +550,121 @@ export default function Desk() {
   }
 
   /** Shows a word's card and copies its first part. */
-  function showWord(word: Word) {
+  function showWord(word: Word, from?: VerseFrom) {
     setResult(null);
     setCandidates(null);
     setChapter(null);
-    setWordView({ kind: "card", word, copiedPart: null });
-    return copyWord(word, { part: 0 });
+    closePanel();
+    setWordView({ kind: "card", word, copiedPart: null, from });
+    return copyWord(word, { part: 0 }, from);
   }
 
   function copyNextPart(view: Extract<WordView, { kind: "card" }>) {
-    const n = wordParts(view.word).length;
-    return copyWord(view.word, { part: view.copiedPart === null ? 0 : (view.copiedPart + 1) % n });
+    const n = wordParts(view.word, { reference: view.from ? referenceOf(view.from) : undefined }).length;
+    return copyWord(view.word, { part: view.copiedPart === null ? 0 : (view.copiedPart + 1) % n }, view.from);
   }
+
+  /** The verse the panel opens on: the first of the result on screen, or the verse the card on screen was picked from. */
+  function panelSource(): VerseFrom | null {
+    if (result) {
+      const span = verseSpan(result.ref, result.passage.verses.at(-1)?.verse ?? 0);
+      return { book: result.ref.book, chapter: result.ref.chapter, verse: span.first, span };
+    }
+    if (wordView?.kind === "card" && wordView.from) return wordView.from;
+    return null;
+  }
+
+  /** Fetches the words of one verse into the open panel. Opening and stepping copy nothing. */
+  async function loadPanel(book: number, chapter: number, verse: number) {
+    const token = ++panelToken.current;
+    const settle = (load: Panel["load"]) => setPanel((p) => (p && token === panelToken.current ? { ...p, load } : p));
+    const failed = (f: Failure) => {
+      fail(f);
+      settle({ state: "failed", failure: f.message });
+    };
+    let res: Response;
+    try {
+      res = await fetch(`/api/words/verse?book=${book}&chapter=${chapter}&verse=${verse}`);
+    } catch {
+      if (token === panelToken.current) failed(OFFLINE);
+      return;
+    }
+    if (!res.ok) {
+      const f = await failureFrom(res, "Couldn't load the words — try again");
+      if (token === panelToken.current) failed(f);
+      return;
+    }
+    const body: unknown = await res.json().catch(() => null);
+    if (token !== panelToken.current) return;
+    if (!isRecord(body) || !Array.isArray(body.words) || !body.words.every(isVerseWord)) return failed(UNREADABLE);
+    setLocked(false);
+    settle({ state: "ready", entries: body.words });
+  }
+
+  function openPanel(from: VerseFrom) {
+    setPanel({ ...from, page: 0, load: { state: "loading" } });
+    words.retry();
+    void loadPanel(from.book, from.chapter, from.verse);
+  }
+
+  function stepPanel(delta: -1 | 1) {
+    if (!panel) return;
+    const verse = stepVerse(panel.verse, delta, panel.span);
+    if (verse === panel.verse) return;
+    setPanel({ ...panel, verse, page: 0, load: { state: "loading" } });
+    void loadPanel(panel.book, panel.chapter, verse);
+  }
+
+  // What the panel shows: its own fetch, then the words it needs to read it.
+  const panelShown = (() => {
+    if (!panel) return null;
+    const all: PanelRow[] = panel.load.state === "ready" && words.state === "ready" ? panelRows(panel.load.entries, words.byId) : [];
+    const paged = panelPage(all, panel.page);
+    let state: "loading" | "ready" | "failed" = "ready";
+    let failure: string | undefined;
+    if (panel.load.state === "failed") [state, failure] = ["failed", panel.load.failure];
+    else if (words.state === "failed") [state, failure] = ["failed", wordsNotLoaded("failed", words.failure?.status).failure.message];
+    else if (panel.load.state === "loading" || words.state !== "ready") state = "loading";
+    return { all, ...paged, state, failure, label: referenceOf(panel) };
+  })();
+
+  /** `.`: open the panel on the verse on screen, or show its next nine (or try again if it did not load). */
+  function panelKey() {
+    if (!panel || !panelShown) {
+      const from = panelSource();
+      if (from) openPanel(from);
+      return;
+    }
+    if (panelShown.state === "failed") {
+      words.retry();
+      if (panel.load.state === "failed") {
+        setPanel({ ...panel, load: { state: "loading" } });
+        void loadPanel(panel.book, panel.chapter, panel.verse);
+      }
+      return;
+    }
+    setPanel({ ...panel, page: panelPage(panelShown.all, panelShown.page + 1).page });
+  }
+
+  function pickPanelRow(row: PanelRow) {
+    if (!panel) return;
+    void showWord(row.word, { book: panel.book, chapter: panel.chapter, verse: panel.verse, span: panel.span });
+  }
+
+  // The panel belongs to the verses tab.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (tab !== "verses") closePanel();
+  }, [tab, closePanel]);
+  const panelOpen = panel !== null;
+  useEffect(() => {
+    if (panelOpen) panelRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [panelOpen]);
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const q = input.trim();
-    if (!q && wordView?.kind === "card" && tab === "verses" && wordKeyAction("Enter", { inputEmpty: true, showing: "card", count: 0 })?.type === "again") {
+    if (!q && wordView?.kind === "card" && tab === "verses" && !panel && wordKeyAction("Enter", { inputEmpty: true, showing: "card", count: 0, verse: false })?.type === "again") {
       copyNextPart(wordView);
       return;
     }
@@ -558,6 +682,7 @@ export default function Desk() {
       setResult(null);
       setCandidates(null);
       setChapter(null);
+      closePanel();
       setWordView({ kind: "list", query: route.query, matches: route.matches });
       setInput("");
       return;
@@ -574,10 +699,25 @@ export default function Desk() {
 
   /** Runs a word key; true when it was one. */
   function runWordKey(e: { key: string; preventDefault: () => void }, empty: boolean): boolean {
-    const action: WordKeyAction | null = wordKeyAction(e.key, { inputEmpty: empty, showing: wordView?.kind ?? null, count: wordView?.kind === "list" ? wordView.matches.length : 0 });
-    if (!action || !wordView) return false;
+    const showing = panel ? "panel" : (wordView?.kind ?? null);
+    const count = panelShown ? panelShown.rows.length : wordView?.kind === "list" ? wordView.matches.length : 0;
+    const verse = panel !== null || result !== null || (wordView?.kind === "card" && wordView.from !== undefined);
+    const action: WordKeyAction | null = wordKeyAction(e.key, { inputEmpty: empty, showing, count, verse });
+    if (!action) return false;
     // Enter is the form's: it is how "again" is reached from the box.
     if (e.key === "Enter") return false;
+    if (action.type === "panel") {
+      e.preventDefault();
+      panelKey();
+      return true;
+    }
+    if (panel && panelShown) {
+      e.preventDefault();
+      if (action.type === "pick") pickPanelRow(panelShown.rows[action.index]);
+      else if (action.type === "step") stepPanel(action.delta);
+      return true;
+    }
+    if (!wordView) return false;
     e.preventDefault();
     if (action.type === "pick" && wordView.kind === "list") void showWord(wordView.matches[action.index].word);
     else if (action.type === "verses" && wordView.kind === "list") void describe(wordView.query);
@@ -595,12 +735,19 @@ export default function Desk() {
       }
     }
     if (e.key === "Escape") {
+      // With the panel open, Escape puts it away and leaves the verse where it is.
+      if (panel) {
+        closePanel();
+        setInput("");
+        return;
+      }
       setCandidates(null);
       setChapter(null);
       setWordView(null);
       setInput("");
     }
-    if (e.key === "+" && result && input === "") {
+    // With the panel open, + would copy a verse and close it; it does nothing until the panel is put away.
+    if (e.key === "+" && result && input === "" && !panel) {
       e.preventDefault();
       nextVerse();
     }
@@ -616,13 +763,14 @@ export default function Desk() {
       if (tab !== "verses") return;
       if (isTypingTarget(e.target as HTMLElement) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "Escape") {
+        if (panel) return closePanel();
         setCandidates(null);
         setChapter(null);
         setWordView(null);
         return;
       }
       if (runWordKey(e, true)) return;
-      if (e.key === "+" && result) {
+      if (e.key === "+" && result && !panel) {
         e.preventDefault();
         nextVerse();
       }
@@ -701,10 +849,14 @@ export default function Desk() {
       list.push({ id: "copy-whole", title: "Copy the whole passage", group: ref, keywords: ["clipboard", "all"], run: copyWhole });
       list.push({ id: "chapter", title: "Open the chapter", group: ref, keywords: ["open the whole chapter", "context"], run: openChapter });
     }
+    const wordsFrom = panelSource();
+    if (wordsFrom) {
+      list.push({ id: "verse-words", title: "Words in this verse", group: result ? result.passage.reference : referenceOf(wordsFrom), keywords: ["greek", "hebrew", "original", "words behind the verse"], chord: { key: "." }, run: () => { openPanel(wordsFrom); refocus(); } });
+    }
     if (wordView?.kind === "card") {
       const { word } = wordView;
       list.push({ id: "word-again", title: "Copy the word again", group: wordLabel(word), keywords: ["copy again", "greek", "hebrew", "clipboard"], run: () => copyNextPart(wordView) });
-      list.push({ id: "word-only", title: "Copy word only", group: wordLabel(word), keywords: ["without the meaning", "greek", "hebrew", "clipboard"], run: () => copyWord(word, { only: true }) });
+      list.push({ id: "word-only", title: "Copy word only", group: wordLabel(word), keywords: ["without the meaning", "greek", "hebrew", "clipboard"], run: () => copyWord(word, { only: true }, wordView.from) });
     }
     // The palette prints the group before the title, so "Go to" is said once, there.
     list.push({ id: "tab-verses", title: "Verses", group: "Go to", keywords: ["go to verses", "bible", "scripture"], run: () => { setTab("verses"); refocus(); } });
@@ -756,6 +908,8 @@ export default function Desk() {
         { keys: "-", label: "Copy the word only" },
         { keys: "1–9", label: "Pick a word from the list" },
         { keys: "0", label: "Search verses instead" },
+        { keys: ".", label: "Words in this verse, with a verse on screen" },
+        { keys: "← →", label: "Previous or next verse in the panel" },
       ],
     },
     {
@@ -1163,10 +1317,11 @@ export default function Desk() {
             <WordCard
               key={wordView.word.id}
               word={wordView.word}
-              parts={wordParts(wordView.word)}
+              parts={wordParts(wordView.word, { reference: wordView.from ? referenceOf(wordView.from) : undefined })}
+              reference={wordView.from ? referenceOf(wordView.from) : undefined}
               copiedPart={wordView.copiedPart}
-              onCopyPart={(i) => void copyWord(wordView.word, { part: i })}
-              onCopyWordOnly={() => void copyWord(wordView.word, { only: true })}
+              onCopyPart={(i) => void copyWord(wordView.word, { part: i }, wordView.from)}
+              onCopyWordOnly={() => void copyWord(wordView.word, { only: true }, wordView.from)}
             />
           )}
 
@@ -1239,6 +1394,16 @@ export default function Desk() {
                     <button onClick={openChapter} className="btn btn-quiet">
                       Open chapter
                     </button>
+                    <button
+                      onClick={() => {
+                        const from = panelSource();
+                        if (from) openPanel(from);
+                        refocus();
+                      }}
+                      className="btn btn-quiet"
+                    >
+                      Words in this verse <span className="kbd ml-0.5 hidden pointer-fine:inline-flex">.</span>
+                    </button>
                   </div>
                   {result.chunks.length > 1 && (
                     <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Parts">
@@ -1282,6 +1447,27 @@ export default function Desk() {
                 </div>
               </div>
             </section>
+          )}
+
+          {panel && panelShown && (
+            <div ref={panelRef}>
+              <WordsInVerse
+                label={panelShown.label}
+                state={panelShown.state}
+                failure={panelShown.failure}
+                rows={panelShown.rows}
+                page={panelShown.page}
+                pages={panelShown.pages}
+                canStep={{ back: panel.verse > panel.span.first, forward: panel.verse < panel.span.last }}
+                onPick={pickPanelRow}
+                onMore={panelKey}
+                onStep={stepPanel}
+                onClose={() => {
+                  closePanel();
+                  refocus();
+                }}
+              />
+            </div>
           )}
 
           {chapter && (

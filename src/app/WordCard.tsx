@@ -10,17 +10,19 @@ import { PostPreview } from "./PostPreview";
 export function WordCard({
   word,
   parts,
+  reference,
   copiedPart,
   onCopyPart,
   onCopyWordOnly,
 }: {
   word: Word;
   parts: string[];
+  reference?: string;
   copiedPart: number | null;
   onCopyPart: (i: number) => void;
   onCopyWordOnly: () => void;
 }) {
-  const header = wordHeader(word);
+  const header = wordHeader(word, reference);
   const many = parts.length > 1;
   return (
     <section aria-label={`${word.translit} (${word.id})`} className="rise card overflow-hidden rounded-[1.25rem]">
