@@ -1037,7 +1037,7 @@ export default function Desk() {
                   autoCorrect="off"
                   spellCheck={false}
                   enterKeyHint="go"
-                  aria-label="Bible reference or description"
+                  aria-label="Bible reference, word or description"
                   placeholder="rom 8 28  ·  agape  ·  or describe it"
                   className={`w-full min-w-0 bg-transparent py-5 pr-3 pl-5 font-text text-[17px] text-ink-50 outline-none placeholder:text-[var(--muted)] disabled:opacity-60 min-[400px]:text-[19px] sm:py-6 sm:pl-[4.25rem] sm:text-[24px] ${showBusy && busy ? "pr-12 sm:pr-44" : ""}`}
                 />

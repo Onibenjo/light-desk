@@ -78,7 +78,7 @@ export default function HowItWorks({
           ) : (
             "Choose Go"
           )}{" "}
-          — the verse is copied, formatted the way the chat posts it.
+          — the verse or word is copied, formatted the way the chat posts it.
         </Step>
         <Step n={3}>
           Paste in Mixlr

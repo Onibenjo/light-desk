@@ -37,6 +37,10 @@ describe("the how-it-works panel, closed", () => {
 });
 
 describe("the how-it-works panel, open", () => {
+  it("says a word is copied as well as a verse", () => {
+    for (const fine of [true, false]) expect(words(panel(fine))).toContain("the verse or word is copied");
+  });
+
   it("ends the three steps in Mixlr, because that is where the operator's work finishes", () => {
     expect(words(panel(true))).toContain("Paste in Mixlr");
   });
