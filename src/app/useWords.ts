@@ -1,0 +1,69 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Word } from "@/lib/wordTypes";
+import { buildWordIndex, searchWords, wordById, type WordIndex, type WordMatch } from "@/lib/wordSearch";
+
+export type WordsState = "loading" | "ready" | "failed";
+
+/** Fetches the words and builds the index. Throws on a refusal, a network error or a body that isn't the words. */
+export async function fetchWordIndex(fetcher: typeof fetch = fetch): Promise<WordIndex> {
+  const res = await fetcher("/api/words");
+  if (!res.ok) throw new Error(`words: ${res.status}`);
+  const body: unknown = await res.json();
+  if (typeof body !== "object" || body === null || !("words" in body) || !("aliases" in body) || !Array.isArray(body.words) || typeof body.aliases !== "object" || body.aliases === null) {
+    throw new Error("words: unreadable");
+  }
+  return buildWordIndex(body.words as Word[], body.aliases as Record<string, string>);
+}
+
+/** Starts after the first paint has had its moment, so it never competes with the first verse. */
+function whenIdle(run: () => void): () => void {
+  if (typeof requestIdleCallback === "function") {
+    const id = requestIdleCallback(run);
+    return () => cancelIdleCallback(id);
+  }
+  const id = setTimeout(run, 1000);
+  return () => clearTimeout(id);
+}
+
+/** The words, loaded once in the browser and searched there. */
+export function useWords() {
+  const [index, setIndex] = useState<WordIndex | null>(null);
+  const [state, setState] = useState<WordsState>("loading");
+  const alive = useRef(true);
+
+  const load = useCallback(() => {
+    setState("loading");
+    fetchWordIndex().then(
+      (built) => {
+        if (!alive.current) return;
+        setIndex(built);
+        setState("ready");
+      },
+      () => {
+        if (alive.current) setState("failed");
+      },
+    );
+  }, []);
+
+  useEffect(() => {
+    alive.current = true;
+    const cancel = whenIdle(load);
+    return () => {
+      alive.current = false;
+      cancel();
+    };
+  }, [load]);
+
+  const search = useCallback(
+    (input: string): { matches: WordMatch[]; exact: Word | null } | null => (index ? searchWords(index, input) : null),
+    [index],
+  );
+  const byId = useCallback((id: string): Word | null => (index ? wordById(index, id) : null), [index]);
+  const retry = useCallback(() => {
+    if (state === "failed") load();
+  }, [state, load]);
+
+  return { state, search, byId, retry };
+}
