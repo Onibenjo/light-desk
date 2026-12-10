@@ -262,8 +262,8 @@ function readVerseWords(
     }
     return null;
   };
-  // The chapters and verses are the source's own (the KJV's numbering), not kjv.json's:
-  // a verse is there when the source has a row of the KJV's text in it.
+  // The chapters and verses are the source's own (the KJV's standard numbering, which
+  // kjv.json also follows): a verse is there when the source has a row of the KJV's text in it.
   const rows: SourceRow[][][][] = BOOKS.map(() => []);
   let outside = 0;
   const files: [keyof typeof SOURCE_FILES, boolean][] = [
