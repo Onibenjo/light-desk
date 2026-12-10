@@ -110,6 +110,26 @@ describe("words.json", () => {
   it("gives every alias as the exact match for its spelling", () => {
     for (const [spelling, id] of Object.entries(aliases)) expect(searchWords(index, spelling).exact?.id, spelling).toBe(id);
   });
+  it("aliases only words the spelling itself finds, but for the listed exceptions", () => {
+    // Spellings preachers use that the matcher cannot reach on its own.
+    const UNREACHABLE: Record<string, string> = {
+      tetelestai: "an inflected form (\"it is finished\") of teleō",
+      hallelujah: "Strong's has the word only as the Greek allēlouïa",
+      shema: "the Shema's verb is shama; nouns spelled shema fill the list",
+      yahweh: "Strong's spells the Name yehovah",
+      shaddai: "Strong's spells it shadday; commoner close words fill the list",
+      jireh: "Strong's has it only in the name yehovah yireh",
+      nissi: "Strong's has it only in the name yehovah nissi",
+      chabod: "ch folds to h, not to the k of kavod",
+    };
+    const plain = buildWordIndex(all, {});
+    const missed: string[] = [];
+    for (const [spelling, id] of Object.entries(aliases)) {
+      const found = searchWords(plain, spelling).matches.some((m) => m.word.id === id);
+      if (found === spelling in UNREACHABLE) missed.push(`${spelling} → ${id}${found ? " (now found: drop the exception)" : ""}`);
+    }
+    expect(missed).toEqual([]);
+  });
   it("searches all the words quickly", () => {
     const t = performance.now();
     searchWords(index, "doonamiss");
