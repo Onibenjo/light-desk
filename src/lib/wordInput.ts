@@ -9,7 +9,8 @@ export function wordQuery(input: string): WordQuery | null {
   const strongs = /^([gh])\s?0*(\d{1,4})$/i.exec(trimmed);
   if (strongs) return { kind: "strongs", id: `${strongs[1].toUpperCase()}${strongs[2]}` };
 
-  const text = trimmed.replace(/^[^\p{L}\p{M}]+|[^\p{L}\p{M}]+$/gu, "");
+  if (/[\p{N}\s]/u.test(trimmed)) return null;
+  const text = trimmed.replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, "");
   if (!/^[\p{L}\p{M}'’-]{2,}$/u.test(text)) return null;
   if (findBook(text) || findTranslation(text)) return null;
   return { kind: "word", text };

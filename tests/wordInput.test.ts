@@ -15,7 +15,11 @@ describe("wordQuery", () => {
     expect(wordQuery("ἀγάπη")).toEqual({ kind: "word", text: "ἀγάπη" });
   });
   it("leaves references, book names and translation codes alone", () => {
-    for (const q of ["rom 8 28", "john", "jude", "ruth", "amp", "tpt", "1cor13v4", "ps23", "john3"]) expect(wordQuery(q), q).toBeNull();
+    for (const q of ["rom 8 28", "john", "jude", "ruth", "amp", "tpt", "1cor13v4", "ps23", "john3", "1cor", "1 cor", "2 tim", "1sam", "1 kings", "3 john", "love 3", "agape 1"]) expect(wordQuery(q), q).toBeNull();
+  });
+  it("strips surrounding quotes and full stops", () => {
+    expect(wordQuery("“agape”")).toEqual({ kind: "word", text: "agape" });
+    expect(wordQuery("agape.")).toEqual({ kind: "word", text: "agape" });
   });
   it("leaves descriptions and nothing alone", () => {
     for (const q of ["walk on snakes", "agape love", "", "  ", "a", "26"]) expect(wordQuery(q), q).toBeNull();
@@ -35,6 +39,11 @@ describe("wordKeyAction", () => {
     expect(wordKeyAction("Enter", card)).toEqual({ type: "again" });
     expect(wordKeyAction("-", card)).toEqual({ type: "wordOnly" });
     expect(wordKeyAction("1", card)).toBeNull();
+  });
+  it("ignores keys that belong to the other view", () => {
+    expect(wordKeyAction("0", card)).toBeNull();
+    expect(wordKeyAction("Enter", list)).toBeNull();
+    expect(wordKeyAction("-", list)).toBeNull();
   });
   it("never takes a letter", () => {
     for (const k of ["c", "o", "w", "a", "C", "O"]) {
