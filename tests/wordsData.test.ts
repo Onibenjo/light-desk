@@ -28,6 +28,34 @@ describe("words.json", () => {
   it("has no empty field that is posted", () => {
     for (const w of all) expect(w.script && w.translit && w.meaning, w.id).toBeTruthy();
   });
+  it("has meanings free of what the source's split left behind", () => {
+    // Strong's own printed text leaves these brackets unbalanced (or the source
+    // lost the bracket before ":--"); the text is not ours to change.
+    const UNBALANCED = new Set([
+      "G1744", "G2537", "G2858", "G3132", "G3326", "G3844", "G4553", "G4706", "G5180", "G5225", "G5259", "G5273", "G5506", "G5525",
+      "H520", "H3283", "H3778", "H4791", "H6465", "H7306", "H7992", "H8059", "H8628",
+    ]);
+    // "I" is the whole of Strong's definition for these.
+    const ONE_LETTER = new Set(["H576", "H589", "H595"]);
+    const balanced = (s: string, open: string, close: string) => {
+      let depth = 0;
+      for (const ch of s) {
+        if (ch === open) depth++;
+        else if (ch === close && --depth < 0) return false;
+      }
+      return depth === 0;
+    };
+    for (const { id, meaning: m } of all) {
+      if (!UNBALANCED.has(id)) {
+        expect(balanced(m, "(", ")") && balanced(m, "[", "]"), `${id}: ${m}`).toBe(true);
+      }
+      expect(m, id).not.toMatch(/[{}]|--/);
+      // An opening bracket or quote may start a definition; other punctuation may not.
+      expect(m, id).not.toMatch(/^(?:compare\b|corresponding to\b|and \d|(?![("'‘“[])\p{P})/iu);
+      if (!ONE_LETTER.has(id)) expect(m.length, id).toBeGreaterThanOrEqual(2);
+    }
+    for (const id of UNBALANCED) expect(balanced(byId.get(id)!.meaning, "(", ")"), `${id} is now balanced: drop it from the list`).toBe(false);
+  });
   it("points every alias at a real word", () => {
     for (const [spelling, id] of Object.entries(aliases)) expect(byId.has(id), `${spelling} → ${id}`).toBe(true);
     expect(bare(byId.get("G2222")!.script)).toBe(bare("ζωή"));

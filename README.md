@@ -26,10 +26,32 @@ npm install
 cp .env.example .env.local   # fill in what you have; everything is optional locally
 npm run dev                  # http://localhost:3000
 npm test                     # parser + formatter tests
-npm run words:build          # rebuild src/data/words.json from the sources in scripts/.words-src/ (git-ignored)
+npm run words:build          # rebuild the word data from scripts/.words-src/ (see Rebuilding the words)
 ```
 
 With no keys at all you still get KJV and the log (SQLite file `local.db`). With no PIN set the app is open in development only; a production deploy with no PINs stays locked.
+
+### Rebuilding the words
+
+The Greek and Hebrew words (`src/data/words.json`, `src/data/wordEnglish.json`) are built from Strong's dictionaries and STEPBible data, pinned to the commits listed in `SOURCE_FILES` in `scripts/build-words.mts` (licences in `src/lib/wordSources.ts`). To rebuild, download those exact files into the git-ignored `scripts/.words-src/` and run the build:
+
+```bash
+mkdir -p scripts/.words-src && cd scripts/.words-src
+GH=https://raw.githubusercontent.com
+curl -fsSL -o strongsgreek.xml "$GH/morphgnt/strongs-dictionary-xml/d9bfaa0122fd92b908ba6521bf016a3a36fd9294/strongsgreek.xml"
+curl -fsSL -o HebrewStrong.xml "$GH/openscriptures/HebrewLexicon/a961acd2be93a96696a3d328b2b01b4ab36d0039/HebrewStrong.xml"
+STEP="$GH/STEPBible/STEPBible-Data/5de0a47f35f0fc13dfe1430d104e5db8a4285f9c"
+curl -fsSL -o tbesh.txt  "$STEP/Lexicons/TBESH%20-%20Translators%20Brief%20lexicon%20of%20Extended%20Strongs%20for%20Hebrew%20-%20STEPBible.org%20CC%20BY.txt"
+AMAL="$STEP/Translators%20Amalgamated%20OT%2BNT"
+curl -fsSL -o tagnt1.txt "$AMAL/TAGNT%20Mat-Jhn%20-%20Translators%20Amalgamated%20Greek%20NT%20-%20STEPBible.org%20CC-BY.txt"
+curl -fsSL -o tagnt2.txt "$AMAL/TAGNT%20Act-Rev%20-%20Translators%20Amalgamated%20Greek%20NT%20-%20STEPBible.org%20CC-BY.txt"
+curl -fsSL -o tahot1.txt "$AMAL/TAHOT%20Gen-Deu%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt"
+curl -fsSL -o tahot2.txt "$AMAL/TAHOT%20Jos-Est%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt"
+curl -fsSL -o tahot3.txt "$AMAL/TAHOT%20Job-Sng%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt"
+curl -fsSL -o tahot4.txt "$AMAL/TAHOT%20Isa-Mal%20-%20Translators%20Amalgamated%20Hebrew%20OT%20-%20STEPBible.org%20CC%20BY.txt"
+git hash-object *   # compare with the blob ids in SOURCE_FILES
+cd ../.. && npm run words:build
+```
 
 ## Deploy (Vercel + Turso)
 

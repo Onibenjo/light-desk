@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { postedGreek, tidy, buildWords, type RawEntry } from "../src/lib/wordBuild";
+import { postedGreek, tidy, buildWords, cleanMeaning, type RawEntry } from "../src/lib/wordBuild";
 
 const raw = (over: Partial<RawEntry>): RawEntry => ({ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agápē", meaning: "love, i.e. affection or benevolence", kjv: "love, charity", ...over });
 
@@ -38,5 +38,50 @@ describe("buildWords", () => {
   it("falls back to the KJV usage when Strong's gives no definition, and drops an entry with neither", () => {
     expect(buildWords([raw({ meaning: " ", kjv: "love" })], {}, {})[0].meaning).toBe("love");
     expect(buildWords([raw({ meaning: "", kjv: "" })], {}, {})).toEqual([]);
+  });
+});
+
+describe("cleanMeaning", () => {
+  it("leaves a clean definition alone", () => {
+    expect(cleanMeaning("love, i.e. affection or benevolence; specially (plural) a love-feast", "from 25;")).toBe(
+      "love, i.e. affection or benevolence; specially (plural) a love-feast",
+    );
+    expect(cleanMeaning("(adverbially) well", "neuter of 2095;")).toBe("(adverbially) well");
+  });
+  it("drops the end of a bracket the derivation left open, and the gloss that closes it", () => {
+    expect(
+      cleanMeaning('compare 34) (to bring tidings); a messenger; especially an "angel"; by implication, a pastor', "from ἀγγέλλω (probably derived from 71;"),
+    ).toBe('a messenger; especially an "angel"; by implication, a pastor');
+    expect(cleanMeaning("of uncertain affinity); to long for", "middle voice from ἵμερος (a yearning;")).toBe("to long for");
+    expect(cleanMeaning("by implication, of falling); desire; also ruin", "from 1933 (in the sense of eagerly coveting and rushing upon;")).toBe(
+      "desire; also ruin",
+    );
+  });
+  it("keeps an unmatched bracket the derivation did not open", () => {
+    expect(cleanMeaning("remission (of debt) or suspension of labor)", "from 8058;")).toBe("remission (of debt) or suspension of labor)");
+  });
+  it("drops a derivation clause carried over the split", () => {
+    expect(cleanMeaning("and 1160; costless, i.e. gratuitous", "from 1 (as negative particle);")).toBe("costless, i.e. gratuitous");
+    expect(cleanMeaning("apparently from 3588 and 3739) and 3778 (including its variations); so vast as this", "from (")).toBe("so vast as this");
+    expect(cleanMeaning("corresponding to 4461", "of Chaldee origin;")).toBe("");
+    expect(cleanMeaning("akin to 4422 and the alternate of 4098); a beggar (as cringing)", "from πτώσσω (to crouch);")).toBe("a beggar (as cringing)");
+    expect(cleanMeaning("probably akin to the base of 3433) and probably ὤψ (the face; from 3700); a mole", 'from μῶλος ("moil";')).toBe("a mole");
+    expect(cleanMeaning("akin to 260) as adverb; at the same place or time", "from the base of 3674 (")).toBe("at the same place or time");
+    expect(cleanMeaning("from 3700) with enclitic of source; from the rear", "adverb from ὄπις (regard;")).toBe("from the rear");
+  });
+  it("keeps a definition that starts with \"and\"", () => {
+    expect(cleanMeaning("and indeed, i.e. nevertheless or notwithstanding", "from 2532 and 1211;")).toBe("and indeed, i.e. nevertheless or notwithstanding");
+    expect(cleanMeaning("more earnestly than others), i.e. very promptly", "neuter of 4707 as adverb;")).toBe("more earnestly than others), i.e. very promptly");
+  });
+  it("drops a KJV-usage tail, leading dashes and stray braces", () => {
+    expect(cleanMeaning("--to pour upon:--pour in.")).toBe("to pour upon");
+    expect(cleanMeaning("a hundred; also as a multiplicative and a fraction}")).toBe("a hundred; also as a multiplicative and a fraction");
+  });
+});
+
+describe("buildWords meaning", () => {
+  it("cleans the meaning against the derivation, and falls back to the cleaned KJV usage when nothing is left", () => {
+    const g = raw({ id: "G4462", meaning: "corresponding to 4461", derivation: "of Chaldee origin;", kjv: "Lord, Rabboni." });
+    expect(buildWords([g], {}, {})[0]).toMatchObject({ meaning: "Lord, Rabboni.", kjv: "Lord, Rabboni." });
   });
 });
