@@ -16,7 +16,7 @@ import { WordCard } from "./WordCard";
 import { WordCandidates } from "./WordCandidates";
 import { useWords } from "./useWords";
 import { wordKeyAction, type WordKeyAction } from "@/lib/wordInput";
-import { wordRoute } from "@/lib/wordRoute";
+import { wordRoute, wordsNotLoaded } from "@/lib/wordRoute";
 import { wordLabel, wordOnly, wordParts } from "@/lib/wordFormat";
 import type { Word } from "@/lib/wordTypes";
 import type { WordMatch } from "@/lib/wordSearch";
@@ -563,10 +563,12 @@ export default function Desk() {
       return;
     }
     if (route.kind === "missing") return fail({ kind: "unknown", message: `No word has the number ${route.id}` });
-    if (route.kind === "notReady") {
-      words.retry();
-      if (route.strongs) return fail({ kind: "unknown", message: "The words haven't loaded — check the connection and try again" });
+    if (route.kind === "notReady" && route.strongs) {
+      const { retry, failure } = wordsNotLoaded(words.state, words.failure?.status);
+      if (retry) words.retry();
+      return fail(failure);
     }
+    if (route.kind === "notReady") words.retry();
     lookup(q);
   }
 

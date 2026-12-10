@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createLoadGuard, fetchWordIndex } from "../src/app/useWords";
+import { createLoadGuard, fetchWordIndex, WordsLoadError } from "../src/app/useWords";
 import { searchWords } from "../src/lib/wordSearch";
 
 const body = { words: [{ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agapē", strongs: "agápē", meaning: "love", kjv: "", count: 1 }], aliases: {}, english: [] as string[] };
@@ -14,6 +14,14 @@ describe("fetchWordIndex", () => {
     const r = searchWords(await fetchWordIndex(english), "agape");
     expect(r.exact).toBeNull();
     expect(r.matches[0].word.id).toBe("G26");
+  });
+  it("says which status refused it, and none when nothing was reached", async () => {
+    const refused = await fetchWordIndex((async () => new Response("", { status: 401 })) as typeof fetch).catch((e: unknown) => e);
+    expect(refused).toBeInstanceOf(WordsLoadError);
+    expect((refused as WordsLoadError).status).toBe(401);
+    const offline = await fetchWordIndex((async () => { throw new TypeError("Failed to fetch"); }) as typeof fetch).catch((e: unknown) => e);
+    expect(offline).toBeInstanceOf(WordsLoadError);
+    expect((offline as WordsLoadError).status).toBeNull();
   });
   it("throws on a refusal, a network error or a body it can't read", async () => {
     await expect(fetchWordIndex((async () => new Response("", { status: 401 })) as typeof fetch)).rejects.toThrow();

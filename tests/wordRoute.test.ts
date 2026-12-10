@@ -4,7 +4,8 @@ import aliases from "../src/data/wordAliases.json";
 import english from "../src/data/wordEnglish.json";
 import type { Word } from "../src/lib/wordTypes";
 import { buildWordIndex, searchWords, wordById } from "../src/lib/wordSearch";
-import { wordRoute } from "../src/lib/wordRoute";
+import { wordRoute, wordsNotLoaded } from "../src/lib/wordRoute";
+import { OFFLINE } from "../src/lib/apiError";
 
 const index = buildWordIndex(words as Word[], aliases, english);
 const ready = { search: (s: string) => searchWords(index, s), byId: (id: string) => wordById(index, id), ready: true };
@@ -47,5 +48,20 @@ describe("wordRoute", () => {
     expect(wordRoute("agape", notReady)).toEqual({ kind: "notReady", strongs: false });
     expect(wordRoute("G26", notReady)).toEqual({ kind: "notReady", strongs: true });
     expect(wordRoute("john", notReady)).toEqual({ kind: "verse" });
+  });
+});
+
+describe("wordsNotLoaded", () => {
+  it("asks for a moment while the words are still loading, and starts them", () => {
+    expect(wordsNotLoaded("loading", null)).toEqual({ retry: true, failure: { kind: "unknown", message: "Loading the words — try again in a moment" } });
+  });
+  it("treats a refusal for the PIN as the device being locked", () => {
+    const r = wordsNotLoaded("failed", 401);
+    expect(r.failure.kind).toBe("locked");
+    expect(r.retry).toBe(false);
+  });
+  it("tries again and says the connection failed otherwise", () => {
+    expect(wordsNotLoaded("failed", null)).toEqual({ retry: true, failure: OFFLINE });
+    expect(wordsNotLoaded("failed", 500)).toEqual({ retry: true, failure: OFFLINE });
   });
 });
