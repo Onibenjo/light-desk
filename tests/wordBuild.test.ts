@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { postedGreek, tidy, buildWords, cleanMeaning, type RawEntry } from "../src/lib/wordBuild";
+import { postedGreek, tidy, buildWords, cleanMeaning, cleanGloss, verseWordOf, uniqueWords, subscriptionStart, type RawEntry } from "../src/lib/wordBuild";
 
 const raw = (over: Partial<RawEntry>): RawEntry => ({ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agápē", meaning: "love, i.e. affection or benevolence", kjv: "love, charity", ...over });
 
@@ -83,5 +83,86 @@ describe("buildWords meaning", () => {
   it("cleans the meaning against the derivation, and falls back to the cleaned KJV usage when nothing is left", () => {
     const g = raw({ id: "G4462", meaning: "corresponding to 4461", derivation: "of Chaldee origin;", kjv: "Lord, Rabboni." });
     expect(buildWords([g], {}, {})[0]).toMatchObject({ meaning: "Lord, Rabboni.", kjv: "Lord, Rabboni." });
+  });
+});
+
+describe("verse words", () => {
+  const known = new Set(["G25", "G2316", "G3588", "H1254", "H7225"]);
+  it("cleans a gloss", () => {
+    expect(cleanGloss("[The] book")).toBe("The book");
+    expect(cleanGloss("<the>")).toBe("the");
+    expect(cleanGloss("in/ beginning")).toBe("in beginning");
+    expect(cleanGloss("  he  created ")).toBe("he created");
+  });
+  it("strips punctuation and quote marks from the ends, not the inside", () => {
+    expect(cleanGloss("world,")).toBe("world");
+    expect(cleanGloss("He gave,")).toBe("He gave");
+    expect(cleanGloss("eternal.")).toBe("eternal");
+    expect(cleanGloss("Philip:")).toBe("Philip");
+    expect(cleanGloss("\u201Cwhy?\u201D")).toBe("why");
+    expect(cleanGloss("'Abba!'")).toBe("Abba");
+    expect(cleanGloss("God's")).toBe("God's");
+    expect(cleanGloss("(s)he called")).toBe("(s)he called");
+  });
+  it("removes the source's own marks", () => {
+    expect(cleanGloss("\u00BF from")).toBe("from");
+    expect(cleanGloss("Gentiles \u2014")).toBe("Gentiles");
+    expect(cleanGloss("{14.25} having been made manifest")).toBe("having been made manifest");
+    expect(cleanGloss("{7} knowing")).toBe("knowing");
+    expect(cleanGloss("where are? you")).toBe("where are you");
+    expect(cleanGloss("how blessed are! you")).toBe("how blessed are you");
+    expect(cleanGloss("obj. him")).toBe("him");
+    expect(cleanGloss("<obj.>")).toBe("");
+    expect(cleanGloss("and obj. Most High the")).toBe("and Most High the");
+    expect(cleanGloss("you pl. may pray")).toBe("you may pray");
+    expect(cleanGloss("do wash. yourself")).toBe("do wash yourself");
+    expect(cleanGloss("and \u2018No")).toBe("and No");
+    expect(cleanGloss("15 Lord")).toBe("Lord");
+    expect(cleanGloss("do wash, yourself")).toBe("do wash yourself");
+    expect(cleanGloss("the disciple,s")).toBe("the disciples");
+    expect(cleanGloss("so; then")).toBe("so then");
+    expect(cleanGloss("\u2018Abba")).toBe("Abba");
+    expect(cleanGloss("a \u2013")).toBe("a");
+  });
+  it("reads a Greek and a Hebrew row", () => {
+    expect(verseWordOf({ gloss: "loved", strongs: "G0025" }, known)).toEqual(["loved", "G25"]);
+    expect(verseWordOf({ gloss: "he created", strongs: "H1254A" }, known)).toEqual(["he created", "H1254"]);
+  });
+  it("drops the article, a word not in words.json, and an empty gloss", () => {
+    expect(verseWordOf({ gloss: "<the>", strongs: "G3588" }, known)).toBeNull();
+    expect(verseWordOf({ gloss: "x", strongs: "G9999" }, known)).toBeNull();
+    expect(verseWordOf({ gloss: " ", strongs: "G0025" }, known)).toBeNull();
+  });
+  it("finds a word STEPBible numbers differently by its dictionary form", () => {
+    const byScript = (lemma: string, lang: "G" | "H") => (lang === "G" && lemma === "εἴδω" ? "G1492" : null);
+    const withKnow = new Set([...known, "G1492"]);
+    expect(verseWordOf({ gloss: "we know", strongs: "G6063", lemma: "εἴδω" }, withKnow, byScript)).toEqual(["we know", "G1492"]);
+    expect(verseWordOf({ gloss: "x", strongs: "G6063", lemma: "nothing" }, withKnow, byScript)).toBeNull();
+    expect(verseWordOf({ gloss: "x", strongs: "H9999", lemma: "אחד" }, withKnow, byScript)).toBeNull();
+    expect(verseWordOf({ gloss: "x", strongs: "G6063" }, withKnow, byScript)).toBeNull();
+    expect(verseWordOf({ gloss: "loved", strongs: "G0025", lemma: "εἴδω" }, known, byScript)).toEqual(["loved", "G25"]);
+  });
+  it("keeps the first of a repeated word", () => {
+    expect(uniqueWords([["loved", "G25"], ["God", "G2316"], ["he loved", "G25"]])).toEqual([["loved", "G25"], ["God", "G2316"]]);
+  });
+});
+
+describe("subscriptionStart", () => {
+  const row = (edition: string, strongs: string) => ({ edition, strongs });
+  // Romans 16:27 as the source has it, shortened: the verse, then "to Romans it was written from Corinth".
+  const romans = [row("NKO", "G3441=A-DSM"), row("NKO", "G0281=INJ-HEB"), row("K", "G4314=PREP"), row("K", "G4514=N-APM-LG"), row("K", "G1125=V-2API-3S"), row("K", "G0575=PREP"), row("K", "G2882=N-GSF-L")];
+  it("finds the KJV's note after an epistle", () => {
+    expect(subscriptionStart(romans)).toBe(2);
+  });
+  it("keeps a KJV-only Amen before it", () => {
+    // Ephesians 6:24: "Amen" is the KJV's text, edition K like the note after it.
+    expect(subscriptionStart([row("NKO", "G0861=N-DSF"), row("K", "G0281=INJ-HEB"), ...romans.slice(2)])).toBe(2);
+  });
+  it("finds nothing in an ordinary verse", () => {
+    expect(subscriptionStart(romans.slice(0, 2))).toBe(2);
+    // "to" in the KJV-only text, with no "it was written": not a note.
+    expect(subscriptionStart([row("NKO", "G3441=A-DSM"), row("K", "G4314=PREP"), row("K", "G4514=N-APM-LG")])).toBe(3);
+    // A word of the other editions after it: not the end of the book.
+    expect(subscriptionStart([...romans, row("NKO", "G0281=INJ-HEB")])).toBe(8);
   });
 });

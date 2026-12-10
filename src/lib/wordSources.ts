@@ -27,7 +27,7 @@ export const WORD_SOURCES: WordSource[] = [
   },
   {
     name: "STEPBible TAGNT, Translators Amalgamated Greek NT",
-    provides: "How often each Greek word occurs in the New Testament (NA28 text)",
+    provides: "How often each Greek word occurs in the New Testament (NA28 text); the English gloss and Strong's number of each word in each verse (words the KJV's text has)",
     url: "https://github.com/STEPBible/STEPBible-Data",
     files: [
       "Translators Amalgamated OT+NT/TAGNT Mat-Jhn - Translators Amalgamated Greek NT - STEPBible.org CC-BY.txt",
@@ -37,7 +37,7 @@ export const WORD_SOURCES: WordSource[] = [
   },
   {
     name: "STEPBible TAHOT, Translators Amalgamated Hebrew OT",
-    provides: "How often each Hebrew and Aramaic word occurs in the Old Testament (Leningrad text)",
+    provides: "How often each Hebrew and Aramaic word occurs in the Old Testament (Leningrad text); the English gloss and Strong's number of each word in each verse",
     url: "https://github.com/STEPBible/STEPBible-Data",
     files: [
       "Translators Amalgamated OT+NT/TAHOT Gen-Deu - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",

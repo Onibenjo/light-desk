@@ -1,4 +1,5 @@
 import type { Word, WordLang } from "./wordTypes";
+import type { VerseWord } from "./verseWords";
 
 /** `derivation` is the source's derivation element (Greek strongs_derivation,
  *  Hebrew source): never shown, only read to tell where the definition starts. */
@@ -102,4 +103,62 @@ export function buildWords(raw: RawEntry[], hebrewTranslit: Record<string, strin
     const [lb, nb] = idOrder(b.id);
     return la === lb ? na - nb : la < lb ? -1 : 1;
   });
+}
+
+/** Words too common to be worth listing in a verse: the article, "and" (kai), "but/and" (de), the Hebrew object marker. */
+export const SKIP_IN_VERSE: ReadonlySet<string> = new Set(["G3588", "G2532", "G1161", "H853"]);
+
+const EDGE = /^[\s.:"'\u2018\u2019\u201C\u201D\u00BF\u2014\u2013-]+|[\s.:"'\u2018\u2019\u201C\u201D\u00BF\u2014\u2013-]+$/g;
+
+/**
+ * A source gloss as plain words for the screen: the source's {markers}, brackets
+ * and stray marks (? ! , ; and the inverted ?) removed, "/" (its prefix
+ * separator) as a space, the abbreviations "obj." "pl." "sg.", full stops and a leading verse
+ * number ("15 Lord", where the source marks a verse inside the word) dropped, and dashes and quote marks trimmed from the ends.
+ * An apostrophe inside a word stays.
+ */
+export function cleanGloss(raw: string): string {
+  const text = raw.replace(/\{[^}]*\}/g, "").replace(/[[\]<>]/g, "").replace(/\//g, " ").replace(/[\u00BF?!,;\u2018]/g, "");
+  // The source's abbreviations ("obj." for the object marker, "pl." for a plural "you") are not words; other full stops go too.
+  return tidy(text.replace(/\b(?:obj|pl|sg)\.(?=\s|$)/g, "").replace(/\./g, "")).replace(/^\d+\s+/, "").replace(EDGE, "");
+}
+
+/** One source row → a verse word, or null when the row is not a word we list. */
+export function verseWordOf(
+  row: { gloss: string; strongs: string; lemma?: string },
+  known: ReadonlySet<string>,
+  byScript?: (lemma: string, lang: "G" | "H") => string | null,
+): VerseWord | null {
+  const m = /^([GH])0*(\d+)/.exec(row.strongs);
+  if (!m) return null;
+  // A number words.json lacks (STEPBible's extended numbers) is found by the word's dictionary form.
+  const id = known.has(`${m[1]}${m[2]}`) ? `${m[1]}${m[2]}` : row.lemma ? byScript?.(row.lemma, m[1] as "G" | "H") : null;
+  if (!id || SKIP_IN_VERSE.has(id) || !known.has(id)) return null;
+  const gloss = cleanGloss(row.gloss);
+  return gloss ? [gloss, id] : null;
+}
+
+/**
+ * Where the KJV's note after an epistle starts in the source rows of a book's
+ * last verse ("Written to the Romans from Corinthus, and sent by Phebe..."), or
+ * rows.length when there is none. The note is not scripture; the source gives it
+ * as words of the last verse, in the KJV's Greek only (edition "K"), as "πρός
+ * <the readers> ... ἐγράφη ..." ("to ... it was written"). So it is the first row
+ * of πρός (G4314) from which every row to the end is edition K, and one of
+ * them is ἐγράφη (G1125).
+ */
+export function subscriptionStart(rows: { edition: string; strongs: string }[]): number {
+  const is = (strongs: string, n: number) => new RegExp(`^G0*${n}(?!\\d)`).test(strongs);
+  for (let i = 0; i < rows.length; i++) {
+    if (!is(rows[i].strongs, 4314)) continue;
+    const tail = rows.slice(i);
+    if (tail.every((r) => r.edition === "K") && tail.some((r) => is(r.strongs, 1125))) return i;
+  }
+  return rows.length;
+}
+
+/** Drop repeats of an id within a verse, keeping the first. */
+export function uniqueWords(words: VerseWord[]): VerseWord[] {
+  const seen = new Set<string>();
+  return words.filter(([, id]) => !seen.has(id) && !!seen.add(id));
 }

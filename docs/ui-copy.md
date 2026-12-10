@@ -27,6 +27,7 @@ The words the interface uses, so every screen says the same thing the same way. 
 | paste in Mixlr | what the operator does next | post it, send it |
 | verse, passage, chapter | Bible text; a passage is a range | |
 | word | a Greek or Hebrew word that was looked up | term, entry |
+| word for word | the English beside each word in Words in this verse: one English word or phrase for one Greek or Hebrew word, so it may differ from the translation on screen | interlinear, concordance, lexicon |
 | meaning | a word's definition, copied as the third line of its post | definition, gloss |
 | song | a songbook entry | track, hymn |
 | section | one numbered part of a song, copied as one Mixlr post | verse (ambiguous with Bible verses), slide |
@@ -85,6 +86,11 @@ The code does not follow this sheet. Identifiers, files, routes and API paths st
 | Songs left out of a saved order | Not in song bank yet |
 | Copying only the first two lines of a word's post | Copy word only |
 | Sending a typed word to the verse lookup instead | Search verses for “…” instead (the word in the quotes) |
+| Panel listing the Greek or Hebrew words behind the verse on screen | Words in this verse |
+| Showing the next nine words in that panel | Next nine |
+| Stepping that panel to the verse before or after | Previous verse, Next verse (beside ← and →); the result card's own Next verse (beside +), which copies the next verse, is off while the panel is open |
+| The line under the panel's words | English here is word for word, so it may differ from your translation. |
+| Words in this verse for a reference that does not exist | That verse isn't in the Bible — check the reference |
 | Examples under the verse box before a lookup | Try (they fill the box; they never look up or copy) |
 
 ## States

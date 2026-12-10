@@ -10,8 +10,17 @@ export type Action = {
   keywords?: string[];
   chord?: Chord;
   group?: string;
+  /** Listed, but greyed and not run: something on screen makes it the wrong thing to do just now. */
+  disabled?: boolean;
   run: () => void;
 };
+
+/** Runs an action unless it is disabled; true when it ran. */
+export function runAction(a: Action): boolean {
+  if (a.disabled) return false;
+  a.run();
+  return true;
+}
 
 type KeyPress = { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean };
 

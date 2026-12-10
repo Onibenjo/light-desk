@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { matchesChord, formatChord, filterActions, opensGuide, type Action, type Chord } from "@/lib/shortcuts";
+import { matchesChord, formatChord, filterActions, opensGuide, runAction, type Action, type Chord } from "@/lib/shortcuts";
 
 export type ShortcutGuide = { group: string; items: { keys: string; label: string }[] };
 
@@ -107,9 +107,11 @@ export default function CommandPalette({ actions, guide = [] }: { actions: Actio
 
   if (!view) return null;
 
+  // A disabled action leaves the palette open, so it is plain that nothing happened.
   const run = (a: Action) => {
+    if (a.disabled) return;
     close();
-    a.run();
+    runAction(a);
   };
 
   function onGuideKey(e: React.KeyboardEvent) {
@@ -184,12 +186,13 @@ export default function CommandPalette({ actions, guide = [] }: { actions: Actio
                   id={`${listId}-${a.id}`}
                   role="option"
                   aria-selected={i === active}
+                  aria-disabled={a.disabled || undefined}
                   onMouseDown={(e) => {
                     e.preventDefault();
                     run(a);
                   }}
                   onMouseEnter={() => setActive(i)}
-                  className={`relative flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 font-ui text-[14px] ${i === active ? "bg-ink-800 text-ink-50 shadow-[var(--bevel)]" : "text-ink-300"}`}
+                  className={`relative flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 font-ui text-[14px] ${a.disabled ? "cursor-default opacity-50" : "cursor-pointer"} ${i === active ? "bg-ink-800 text-ink-50 shadow-[var(--bevel)]" : "text-ink-300"}`}
                 >
                   {i === active && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-accent shadow-[0_0_10px_var(--accent-glow)]" />}
                   <span className="min-w-0">
