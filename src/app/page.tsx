@@ -15,7 +15,8 @@ import { PostPreview } from "./PostPreview";
 import { WordCard } from "./WordCard";
 import { WordCandidates } from "./WordCandidates";
 import { useWords } from "./useWords";
-import { wordQuery, wordKeyAction, type WordKeyAction } from "@/lib/wordInput";
+import { wordKeyAction, type WordKeyAction } from "@/lib/wordInput";
+import { wordRoute } from "@/lib/wordRoute";
 import { wordLabel, wordOnly, wordParts } from "@/lib/wordFormat";
 import type { Word } from "@/lib/wordTypes";
 import type { WordMatch } from "@/lib/wordSearch";
@@ -551,28 +552,20 @@ export default function Desk() {
       setInput("");
       return switchTranslation(code);
     }
-    const wq = wordQuery(q);
-    if (wq?.kind === "strongs") {
-      const word = words.byId(wq.id);
-      if (word) return void showWord(word);
-      if (words.state !== "ready") {
-        words.retry();
-        return fail({ kind: "unknown", message: "The words haven't loaded — check the connection and try again" });
-      }
-      return fail({ kind: "unknown", message: `No word has the number ${wq.id}` });
+    const route = wordRoute(q, { search: words.search, byId: words.byId, ready: words.state === "ready" });
+    if (route.kind === "copy") return void showWord(route.word);
+    if (route.kind === "list") {
+      setResult(null);
+      setCandidates(null);
+      setChapter(null);
+      setWordView({ kind: "list", query: route.query, matches: route.matches });
+      setInput("");
+      return;
     }
-    if (wq?.kind === "word") {
-      const found = words.search(wq.text);
-      if (!found) words.retry();
-      else if (found.exact) return void showWord(found.exact);
-      else if (found.matches.length) {
-        setResult(null);
-        setCandidates(null);
-        setChapter(null);
-        setWordView({ kind: "list", query: wq.text, matches: found.matches });
-        setInput("");
-        return;
-      }
+    if (route.kind === "missing") return fail({ kind: "unknown", message: `No word has the number ${route.id}` });
+    if (route.kind === "notReady") {
+      words.retry();
+      if (route.strongs) return fail({ kind: "unknown", message: "The words haven't loaded — check the connection and try again" });
     }
     lookup(q);
   }
