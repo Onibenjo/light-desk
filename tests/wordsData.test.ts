@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
 import words from "../src/data/words.json";
 import aliases from "../src/data/wordAliases.json";
+import english from "../src/data/wordEnglish.json";
+import kjv from "../src/data/kjv.json";
 import type { Word } from "../src/lib/wordTypes";
-import { buildWordIndex, searchWords } from "../src/lib/wordSearch";
+import { buildWordIndex, normalizeWord, searchWords } from "../src/lib/wordSearch";
+import { wordQuery } from "../src/lib/wordInput";
 
 const all = words as Word[];
 const byId = new Map(all.map((w) => [w.id, w]));
@@ -60,25 +63,41 @@ describe("words.json", () => {
     for (const [spelling, id] of Object.entries(aliases)) expect(byId.has(id), `${spelling} → ${id}`).toBe(true);
     expect(bare(byId.get("G2222")!.script)).toBe(bare("ζωή"));
     expect(bare(byId.get("H7965")!.script)).toBe(bare("שָׁלוֹם"));
+    expect(byId.get("G5")!.meaning).toMatch(/^father/);
+    expect(byId.get("G5614")!.meaning).toMatch(/hosanna/);
+    expect(byId.get("H5542")!.meaning).toMatch(/pause/);
+    expect(byId.get("G3134")!.meaning).toMatch(/^maranatha/);
+    expect(byId.get("G239")!.meaning).toMatch(/^praise ye Jah/);
   });
-  it("never gives a lone exact match for a common English word", () => {
-    const index = buildWordIndex(all, aliases);
-    for (const q of ["love", "grace", "faith", "peace", "hope", "joy", "mercy", "blood", "cross", "man"]) {
-      expect(searchWords(index, q).exact, q).toBeNull();
+  it("never copies a word for an English word in the KJV, unless an alias says which", () => {
+    const index = buildWordIndex(all, aliases, english);
+    const aliasFor = new Map(Object.entries(aliases).map(([spelling, id]) => [normalizeWord(spelling), id]));
+    const distinct = new Set((kjv as string[][][]).flat(2).flatMap((verse) => verse.split(/\s+/)));
+    // A Latin spelling is searched by its folded form alone, so each form is searched once.
+    const exactFor = new Map<string, Word | null>();
+    const copied: string[] = [];
+    let checked = 0;
+    for (const word of distinct) {
+      if (wordQuery(word)?.kind !== "word") continue;
+      checked++;
+      const key = normalizeWord(word);
+      if (!exactFor.has(key)) exactFor.set(key, searchWords(index, word).exact);
+      const exact = exactFor.get(key);
+      if (exact && exact.id !== aliasFor.get(key)) copied.push(`${word} → ${exact.id}`);
     }
+    expect(checked).toBeGreaterThan(10000);
+    expect(copied).toEqual([]);
     expect(searchWords(index, "agape").exact?.id).toBe("G26");
     expect(searchWords(index, "ruach").exact?.id).toBe("H7307");
-  });
+  }, 60_000);
   it("gives every alias as the exact match for its spelling", () => {
-    const index = buildWordIndex(all, aliases);
+    const index = buildWordIndex(all, aliases, english);
     for (const [spelling, id] of Object.entries(aliases)) expect(searchWords(index, spelling).exact?.id, spelling).toBe(id);
   });
   it("searches all the words quickly", () => {
-    const index = buildWordIndex(all, aliases);
+    const index = buildWordIndex(all, aliases, english);
     const t = performance.now();
     searchWords(index, "doonamiss");
-    const ms = performance.now() - t;
-    console.info(`searchWords("doonamiss") took ${ms.toFixed(1)} ms`);
-    expect(ms).toBeLessThan(100);
+    expect(performance.now() - t).toBeLessThan(100);
   });
 });

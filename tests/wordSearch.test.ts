@@ -83,6 +83,28 @@ describe("searchWords", () => {
   });
 });
 
+describe("searchWords with English words", () => {
+  // "logos" and "rea" stand in for KJV words; "dunamis" is an alias.
+  const english = buildWordIndex(WORDS, { dunamis: "G1411", rea: "H7453" }, ["logos", "rea", "dunamis", "agape"].map(normalizeWord));
+  it("never gives a lone match for an English word, but still lists it", () => {
+    const r = searchWords(english, "logos");
+    expect(r.exact).toBeNull();
+    expect(r.matches[0]).toMatchObject({ rank: "exact" });
+    expect(r.matches[0].word.id).toBe("G3056");
+  });
+  it("folds the spelling before checking", () => {
+    expect(searchWords(english, "Agápē").exact).toBeNull();
+    expect(searchWords(english, "Agápē").matches.map((m) => m.word.id)).toContain("G26");
+  });
+  it("still lets an alias copy", () => {
+    expect(searchWords(english, "rea").exact?.id).toBe("H7453");
+    expect(searchWords(english, "doonamis").exact?.id).toBe("G1411");
+  });
+  it("leaves a word that is not English alone", () => {
+    expect(searchWords(english, "ruach").exact?.id).toBe("H7307");
+  });
+});
+
 describe("wordById", () => {
   it("accepts sloppy ids", () => {
     expect(wordById(index, "g26")?.id).toBe("G26");

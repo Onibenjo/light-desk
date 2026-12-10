@@ -11,10 +11,20 @@ export async function fetchWordIndex(fetcher: typeof fetch = fetch): Promise<Wor
   const res = await fetcher("/api/words");
   if (!res.ok) throw new Error(`words: ${res.status}`);
   const body: unknown = await res.json();
-  if (typeof body !== "object" || body === null || !("words" in body) || !("aliases" in body) || !Array.isArray(body.words) || typeof body.aliases !== "object" || body.aliases === null) {
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("words" in body) ||
+    !("aliases" in body) ||
+    !("english" in body) ||
+    !Array.isArray(body.words) ||
+    typeof body.aliases !== "object" ||
+    body.aliases === null ||
+    !Array.isArray(body.english)
+  ) {
     throw new Error("words: unreadable");
   }
-  return buildWordIndex(body.words as Word[], body.aliases as Record<string, string>);
+  return buildWordIndex(body.words as Word[], body.aliases as Record<string, string>, body.english as string[]);
 }
 
 /** Starts after the first paint has had its moment, so it never competes with the first verse. */

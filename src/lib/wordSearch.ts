@@ -18,7 +18,7 @@ const NON_LATIN = /[\p{Script=Greek}\p{Script=Hebrew}]/u;
 
 type Key = { text: string; word: Word };
 type Keys = { sound: Key[]; script: Key[] };
-export type WordIndex = { keys: Keys; byId: Map<string, Word>; pinned: Map<string, Word> };
+export type WordIndex = { keys: Keys; byId: Map<string, Word>; pinned: Map<string, Word>; english: Set<string> };
 
 const stripMarks = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
 
@@ -38,7 +38,12 @@ export function normalizeWord(s: string): string {
 
 const scriptKey = (s: string) => stripMarks(s.toLowerCase()).replace(/[^\p{L}]/gu, "");
 
-export function buildWordIndex(words: Word[], aliases: Record<string, string>): WordIndex {
+/**
+ * `english` holds the search keys that are also English words in the KJV
+ * (src/data/wordEnglish.json, already folded by normalizeWord). Typed alone,
+ * such a key is never a lone match: "here" or "time" must not copy a word.
+ */
+export function buildWordIndex(words: Word[], aliases: Record<string, string>, english: string[] = []): WordIndex {
   const byId = new Map(words.map((w) => [w.id, w]));
   const sound: Key[] = [];
   const script: Key[] = [];
@@ -63,7 +68,7 @@ export function buildWordIndex(words: Word[], aliases: Record<string, string>): 
       pinned.set(text, word);
     }
   }
-  return { keys: { sound, script }, byId, pinned };
+  return { keys: { sound, script }, byId, pinned, english: new Set(english) };
 }
 
 export function wordById(index: WordIndex, id: string): Word | null {
@@ -71,20 +76,37 @@ export function wordById(index: WordIndex, id: string): Word | null {
   return m ? (index.byId.get(m[1].toUpperCase() + m[2]) ?? null) : null;
 }
 
-/** Whether the edit distance between a and b is at most `max`. */
+// Two rows reused across calls: the search runs this against every key.
+let prev = new Int32Array(32);
+let row = new Int32Array(32);
+
+/**
+ * Whether the edit distance between a and b is at most `max`. Only cells
+ * within `max` of the diagonal can stay within `max`, so only those are worked
+ * out; the rest count as max + 1.
+ */
 function within(a: string, b: string, max: number): boolean {
   if (Math.abs(a.length - b.length) > max) return false;
-  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  if (prev.length <= b.length + 1) {
+    prev = new Int32Array(b.length * 2 + 2);
+    row = new Int32Array(b.length * 2 + 2);
+  }
+  const over = max + 1;
+  for (let j = 0; j <= b.length; j++) prev[j] = j <= max ? j : over;
   for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    let least = i;
-    for (let j = 1; j <= b.length; j++) {
-      const v = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    const from = Math.max(1, i - max);
+    const to = Math.min(b.length, i + max);
+    row[from - 1] = from === 1 && i <= max ? i : over;
+    if (to < b.length) row[to + 1] = over;
+    let least = row[from - 1];
+    const ca = a.charCodeAt(i - 1);
+    for (let j = from; j <= to; j++) {
+      const v = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (ca === b.charCodeAt(j - 1) ? 0 : 1), over);
       row[j] = v;
       if (v < least) least = v;
     }
     if (least > max) return false;
-    prev = row;
+    [prev, row] = [row, prev];
   }
   return prev[b.length] <= max;
 }
@@ -128,6 +150,7 @@ export function searchWords(
     if (at >= 0) matches.splice(at + 1, 1);
     return { matches: matches.slice(0, limit), exact: pin };
   }
-  const exacts = matches.filter((m) => m.rank === "exact");
+  // An English word lists its matches but never copies one by itself.
+  const exacts = index.english.has(query) ? [] : matches.filter((m) => m.rank === "exact");
   return { matches: matches.slice(0, limit), exact: exacts.length === 1 ? exacts[0].word : null };
 }
