@@ -138,6 +138,25 @@ export function verseWordOf(
   return gloss ? [gloss, id] : null;
 }
 
+/**
+ * Where the KJV's note after an epistle starts in the source rows of a book's
+ * last verse ("Written to the Romans from Corinthus, and sent by Phebe..."), or
+ * rows.length when there is none. The note is not scripture; the source gives it
+ * as words of the last verse, in the KJV's Greek only (edition "K"), as "πρός
+ * <the readers> ... ἐγράφη ..." ("to ... it was written"). So it is the first row
+ * of πρός (G4314) from which every row to the end is edition K, and one of
+ * them is ἐγράφη (G1125).
+ */
+export function subscriptionStart(rows: { edition: string; strongs: string }[]): number {
+  const is = (strongs: string, n: number) => new RegExp(`^G0*${n}(?!\\d)`).test(strongs);
+  for (let i = 0; i < rows.length; i++) {
+    if (!is(rows[i].strongs, 4314)) continue;
+    const tail = rows.slice(i);
+    if (tail.every((r) => r.edition === "K") && tail.some((r) => is(r.strongs, 1125))) return i;
+  }
+  return rows.length;
+}
+
 /** Drop repeats of an id within a verse, keeping the first. */
 export function uniqueWords(words: VerseWord[]): VerseWord[] {
   const seen = new Set<string>();

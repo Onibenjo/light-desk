@@ -27,10 +27,53 @@ describe("verseWords.json", () => {
     expect(ids("Acts", 8, 37).length).toBeGreaterThan(0);
     expect(ids("Matthew", 17, 21).length).toBeGreaterThan(0);
   });
-  it("covers the KJV", () => {
-    let total = 0, missing = 0;
-    (kjv as string[][][]).forEach((chapters, b) => chapters.forEach((verses, c) => verses.forEach((_, v) => { total++; if (wordsOfVerse(V, b, c + 1, v + 1).length === 0) missing++; })));
-    expect(missing / total).toBeLessThan(0.002);
+  it("has the last verse of chapters kjv.json numbers short", () => {
+    for (const [name, c, v] of [["Matthew", 2, 23], ["Matthew", 22, 46], ["Matthew", 26, 75], ["Mark", 4, 41], ["Mark", 7, 37], ["Mark", 8, 38]] as const) {
+      expect(ids(name, c, v).length, `${name} ${c}:${v}`).toBeGreaterThan(0);
+    }
+    expect(ids("Matthew", 2, 23)).toContain("G3480"); // Ναζωραῖος, "a Nazarene"
+  });
+  // The allow-list records a known defect in kjv.json, tracked separately: in these
+  // chapters it departs from the standard KJV verse numbering that verseWords.json follows.
+  it("numbers every chapter's verses as kjv.json does, apart from its known defects", () => {
+    const KJV_JSON_DEFECTS: Record<string, [verseWords: number, kjvJson: number]> = {
+      "1 Samuel 20": [42, 43],
+      "1 Kings 22": [53, 54],
+      "Matthew 2": [23, 22],
+      "Matthew 22": [46, 45],
+      "Matthew 26": [75, 74],
+      "Mark 4": [41, 40],
+      "Mark 7": [37, 36],
+      "Mark 8": [38, 37],
+      "3 John 1": [14, 15],
+      "Revelation 12": [17, 18],
+    };
+    const K = kjv as string[][][];
+    expect(V.length).toBe(K.length);
+    const differ: Record<string, [number, number]> = {};
+    K.forEach((chapters, b) => {
+      expect(V[b].length, BOOKS[b].name).toBe(chapters.length);
+      chapters.forEach((verses, c) => {
+        if (V[b][c].length !== verses.length) differ[`${BOOKS[b].name} ${c + 1}`] = [V[b][c].length, verses.length];
+      });
+    });
+    expect(differ).toEqual(KJV_JSON_DEFECTS);
+  });
+  it("has words for every verse, apart from a few", () => {
+    // Verses whose every word is one the panel leaves out. None today: the build of
+    // 2026-12-10 printed "31102 verses with words, 0 verses with none".
+    const NO_WORDS: string[] = [];
+    const empty: string[] = [];
+    V.forEach((chapters, b) => chapters.forEach((verses, c) => verses.forEach((list, v) => { if (list.length === 0) empty.push(`${BOOKS[b].name} ${c + 1}:${v + 1}`); })));
+    expect(empty).toEqual(NO_WORDS);
+  });
+  it("leaves out the subscriptions the KJV prints after the epistles", () => {
+    expect(ids("Romans", 16, 27)).not.toContain("G5402"); // Phoebe
+    expect(ids("Romans", 16, 27)).not.toContain("G2882"); // Corinth
+    expect(ids("Romans", 16, 27)).toContain("G281"); // the verse's own "Amen" stays
+    expect(ids("2 Corinthians", 13, 14)).not.toContain("G5103"); // Titus
+    expect(ids("2 Corinthians", 13, 14)).not.toContain("G3065"); // Luke
+    expect(ids("Hebrews", 13, 25)).not.toContain("G2482"); // Italy
   });
   it("lists only words the desk has, never the skipped ones, never twice in a verse", () => {
     const skipped = ["G3588", "G2532", "G1161", "H853"];

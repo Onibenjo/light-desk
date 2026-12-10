@@ -4,7 +4,7 @@
  *   npm run words:build
  *
  * It also writes src/data/verseWords.json: for every verse of the KJV, the
- * Greek or Hebrew words behind it.
+ * Greek or Hebrew words behind it, numbered as the source numbers the KJV.
  *
  * Where each file came from is in SOURCE_FILES below: the repository, the path
  * in it, the commit it was downloaded at (the last commit to change that file,
@@ -16,7 +16,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { buildWords, cleanMeaning, tidy, uniqueWords, verseWordOf, type RawEntry } from "../src/lib/wordBuild.ts";
+import { buildWords, cleanMeaning, subscriptionStart, tidy, uniqueWords, verseWordOf, type RawEntry } from "../src/lib/wordBuild.ts";
 import { BOOKS } from "../src/lib/books.ts";
 import type { VerseWord, VerseWords } from "../src/lib/verseWords.ts";
 
@@ -205,7 +205,8 @@ function bookOf(code: string): number {
  * square brackets give the KJV's. A verse 0 is a Psalm title, which the KJV
  * does not number.
  */
-function* verseRows(file: keyof typeof SOURCE_FILES, greek: boolean): Generator<[book: number, chapter: number, verse: number, row: { gloss: string; strongs: string; lemma: string }]> {
+type SourceRow = { gloss: string; strongs: string; lemma: string; edition: string };
+function* verseRows(file: keyof typeof SOURCE_FILES, greek: boolean): Generator<[book: number, chapter: number, verse: number, row: SourceRow]> {
   // Greek: keep a word when the KJV's text has it, whatever the edition letters
   // after "=" say about the others (N = Nestle-Aland, K = the KJV's Textus
   // Receptus, O = others; lower case = a minor spelling difference). So any K or
@@ -228,14 +229,20 @@ function* verseRows(file: keyof typeof SOURCE_FILES, greek: boolean): Generator<
     // The dictionary form: Greek column 5 ("ἀγαπάω=to love"); Hebrew, the first
     // "{H1254A=בָּרָא=to create}" of the expanded tags in column 12.
     const lemma = greek ? (c[4] ?? "").split("=")[0] : (/\{H\d+[A-Za-z]?=([^=}]+)=/.exec(c[11] ?? "")?.[1] ?? "");
-    yield [bookOf(m[1]), chapter, verse, { gloss: (greek ? c[2] : c[3]) ?? "", strongs, lemma }];
+    yield [bookOf(m[1]), chapter, verse, { gloss: (greek ? c[2] : c[3]) ?? "", strongs, lemma, edition: m[6] }];
   }
 }
 
 function readVerseWords(
   wordList: { id: string; script: string }[],
-  shape: string[][][],
-): { data: VerseWords; outside: number; recovered: number; mapped: Map<string, string>; dropped: Map<string, { count: number; lemma: string }> } {
+): {
+  data: VerseWords;
+  outside: number;
+  recovered: number;
+  mapped: Map<string, string>;
+  dropped: Map<string, { count: number; lemma: string }>;
+  subscriptions: string[];
+} {
   const known: ReadonlySet<string> = new Set(wordList.map((w) => w.id));
   // Words by language and script, exactly (Unicode-normalised, accents and case kept: a looser
   // match mapped the name Pyrrhus onto "fire-like"), for numbers STEPBible uses and words.json does not.
@@ -255,7 +262,9 @@ function readVerseWords(
     }
     return null;
   };
-  const data: VerseWords = shape.map((chapters) => chapters.map((verses) => verses.map(() => [] as VerseWord[])));
+  // The chapters and verses are the source's own (the KJV's numbering), not kjv.json's:
+  // a verse is there when the source has a row of the KJV's text in it.
+  const rows: SourceRow[][][][] = BOOKS.map(() => []);
   let outside = 0;
   const files: [keyof typeof SOURCE_FILES, boolean][] = [
     ["tahot1.txt", false], ["tahot2.txt", false], ["tahot3.txt", false], ["tahot4.txt", false],
@@ -263,26 +272,44 @@ function readVerseWords(
   ];
   for (const [file, greek] of files) {
     for (const [book, chapter, verse, row] of verseRows(file, greek)) {
-      const word = verseWordOf(row, known, (lemma, lang) => {
-        const id = byScript(lemma, lang);
-        if (id) mapped.set(row.strongs.replace(/^([GH])0*(\d+).*/, "$1$2"), id);
-        return id;
-      });
-      if (word && !known.has(row.strongs.replace(/^([GH])0*(\d+).*/, "$1$2"))) recovered++;
-      if (!word) {
-        const id = /^([GH])0*(\d+)/.exec(row.strongs);
-        if (id && !known.has(`${id[1]}${id[2]}`)) {
-          const key = `${id[1]}${id[2]}`;
-          dropped.set(key, { count: (dropped.get(key)?.count ?? 0) + 1, lemma: row.lemma });
-        }
+      if (chapter < 1 || verse < 1) {
+        outside++; // a Psalm title, which the KJV does not number
         continue;
       }
-      const list = data[book]?.[chapter - 1]?.[verse - 1];
-      if (list) list.push(word);
-      else outside++; // a Psalm title, or a verse the KJV numbers differently
+      ((rows[book][chapter - 1] ??= [])[verse - 1] ??= []).push(row);
     }
   }
-  return { data: data.map((chapters) => chapters.map((verses) => verses.map(uniqueWords))), outside, recovered, dropped, mapped };
+  // The KJV's note after each of Paul's letters and Hebrews is in the source as words of the last verse.
+  const subscriptions: string[] = [];
+  rows.forEach((chapters, b) => {
+    const last = chapters.at(-1)?.at(-1);
+    if (!last) return;
+    const at = subscriptionStart(last);
+    if (at < last.length) {
+      subscriptions.push(`${BOOKS[b].name} ${chapters.length}:${chapters.at(-1)!.length} (${last.length - at} words)`);
+      last.splice(at);
+    }
+  });
+  const wordOf = (row: SourceRow): VerseWord[] => {
+    const word = verseWordOf(row, known, (lemma, lang) => {
+      const id = byScript(lemma, lang);
+      if (id) mapped.set(row.strongs.replace(/^([GH])0*(\d+).*/, "$1$2"), id);
+      return id;
+    });
+    if (word && !known.has(row.strongs.replace(/^([GH])0*(\d+).*/, "$1$2"))) recovered++;
+    if (word) return [word];
+    const id = /^([GH])0*(\d+)/.exec(row.strongs);
+    if (id && !known.has(`${id[1]}${id[2]}`)) {
+      const key = `${id[1]}${id[2]}`;
+      dropped.set(key, { count: (dropped.get(key)?.count ?? 0) + 1, lemma: row.lemma });
+    }
+    return [];
+  };
+  // A chapter or verse the source skips (none today) is still there, empty, so the numbering holds.
+  const data: VerseWords = Array.from(rows, (chapters) =>
+    Array.from(chapters, (verses) => Array.from(verses ?? [], (list) => uniqueWords((list ?? []).flatMap(wordOf)))),
+  );
+  return { data, outside, recovered, dropped, mapped, subscriptions };
 }
 
 const raw = [...readGreek(), ...readHebrew()];
@@ -299,9 +326,8 @@ console.log(`${fallback} entries used the KJV usage as their meaning`);
 console.log(`${raw.length - words.length} source entries dropped (no meaning, no usage)`);
 console.log(`${words.filter((w) => w.count === 0).length} words with count 0`);
 
-// verseWords.json: one compact line per book, in the order of BOOKS and kjv.json.
-const kjv = JSON.parse(readFileSync(join(import.meta.dirname, "../src/data/kjv.json"), "utf8")) as string[][][];
-const verses = readVerseWords(words, kjv);
+// verseWords.json: one compact line per book, in the order of BOOKS.
+const verses = readVerseWords(words);
 const verseFile = join(import.meta.dirname, "../src/data/verseWords.json");
 writeFileSync(verseFile, "[\n" + verses.data.map((b) => JSON.stringify(b)).join(",\n") + "\n]\n");
 console.log(`mappings: ${[...verses.mapped].map(([n, id]) => `${n}→${id}`).join(" ")}`);
@@ -312,7 +338,9 @@ for (const lang of ["G", "H"]) {
 }
 const all = verses.data.flat(2);
 const none = all.filter((v) => v.length === 0).length;
-console.log(`${all.length - none} verses with words, ${none} verses of the KJV with none, ${verses.outside} source words outside the KJV's verses`);
+console.log(`${all.length - none} verses with words, ${none} verses with none, ${verses.outside} source words outside the KJV's verses (Psalm titles)`);
+console.log(`subscriptions left out: ${verses.subscriptions.join("; ")}`);
+console.log(`verses in each book: ${verses.data.map((ch, b) => `${BOOKS[b].usfm} ${ch.flat().length}`).join(", ")}`);
 console.log(`verseWords.json ${statSync(verseFile).size} bytes, ${gzipSync(readFileSync(verseFile)).length} gzipped`);
 if (none <= 40) {
   verses.data.forEach((ch, b) => ch.forEach((vs, c) => vs.forEach((v, i) => v.length === 0 && console.log(`  no words: ${BOOKS[b].name} ${c + 1}:${i + 1}`))));

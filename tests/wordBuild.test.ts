@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { postedGreek, tidy, buildWords, cleanMeaning, cleanGloss, verseWordOf, uniqueWords, type RawEntry } from "../src/lib/wordBuild";
+import { postedGreek, tidy, buildWords, cleanMeaning, cleanGloss, verseWordOf, uniqueWords, subscriptionStart, type RawEntry } from "../src/lib/wordBuild";
 
 const raw = (over: Partial<RawEntry>): RawEntry => ({ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agápē", meaning: "love, i.e. affection or benevolence", kjv: "love, charity", ...over });
 
@@ -144,5 +144,25 @@ describe("verse words", () => {
   });
   it("keeps the first of a repeated word", () => {
     expect(uniqueWords([["loved", "G25"], ["God", "G2316"], ["he loved", "G25"]])).toEqual([["loved", "G25"], ["God", "G2316"]]);
+  });
+});
+
+describe("subscriptionStart", () => {
+  const row = (edition: string, strongs: string) => ({ edition, strongs });
+  // Romans 16:27 as the source has it, shortened: the verse, then "to Romans it was written from Corinth".
+  const romans = [row("NKO", "G3441=A-DSM"), row("NKO", "G0281=INJ-HEB"), row("K", "G4314=PREP"), row("K", "G4514=N-APM-LG"), row("K", "G1125=V-2API-3S"), row("K", "G0575=PREP"), row("K", "G2882=N-GSF-L")];
+  it("finds the KJV's note after an epistle", () => {
+    expect(subscriptionStart(romans)).toBe(2);
+  });
+  it("keeps a KJV-only Amen before it", () => {
+    // Ephesians 6:24: "Amen" is the KJV's text, edition K like the note after it.
+    expect(subscriptionStart([row("NKO", "G0861=N-DSF"), row("K", "G0281=INJ-HEB"), ...romans.slice(2)])).toBe(2);
+  });
+  it("finds nothing in an ordinary verse", () => {
+    expect(subscriptionStart(romans.slice(0, 2))).toBe(2);
+    // "to" in the KJV-only text, with no "it was written": not a note.
+    expect(subscriptionStart([row("NKO", "G3441=A-DSM"), row("K", "G4314=PREP"), row("K", "G4514=N-APM-LG")])).toBe(3);
+    // A word of the other editions after it: not the end of the book.
+    expect(subscriptionStart([...romans, row("NKO", "G0281=INJ-HEB")])).toBe(8);
   });
 });
