@@ -43,20 +43,21 @@ Input is read in this order:
    the words. See "Matching".
 4. Anything else: the description search, as today.
 
-For a single word there are three outcomes:
+Only a word on the alias list, a Strong's number, or a word pasted in its own
+script copies at once; anything else typed shows the list. A spelling that
+matches one word exactly may still be an everyday English word (`hi`, `time`,
+`peter`), and the desk cannot tell, so a typed spelling copies only through an
+alias. For a single word there are three outcomes:
 
-- **One exact match** (`agape`): the word is shown and copied at once, like a
-  verse.
-- **Several matches, or only close ones** (`ruak`, `shekinah`): a list of up to
-  nine candidates. Each row shows the transliteration, the script, the language
+- **An alias, or a lone exact match on pasted script** (`agape`, `ἀγάπη`): the
+  word is shown and copied at once, like a verse.
+- **Any other match** (`kairos`, `ruak`, `shekinah`): a list of up to
+  nine candidates, an exact spelling first. Each row shows the transliteration, the script, the language
   and the start of the meaning. 1 to 9 picks one and copies it. Nothing is
   copied until a row is picked. The last row, after the candidates, is
   **Search verses for "ruak" instead** (0), which sends the word to the
   description search.
 - **No match** (`covenant`): straight to the description search, as today.
-
-An everyday English word never copies by itself (`here`, `time`, `peter`): it
-shows the list, even when only one word has that spelling.
 
 ### The word on screen
 
@@ -147,20 +148,20 @@ Ranking:
 
 Within a rank, the word that occurs more often in the Bible comes first.
 
-"One exact match" means exactly one word in rank 1, and the input is not an
-English word from the KJV. Two exact matches (a Greek and a Hebrew word with
-the same normalised spelling) show the list, and so does an input listed in
-`src/data/wordEnglish.json` (`here`, `evil`, `time`), however many words
-match it.
+A typed spelling copies a word only when it is an alias; an exact spelling
+that is not an alias is row 1 of the list. A word pasted in its own script
+copies when exactly one word has that script.
 
-**Aliases** are a small hand-kept file, `src/data/wordAliases.json`, mapping
-the spellings preachers use to a Strong's number where the lexicon's spelling
-is far off: `zoe`, `rhema`, `chesed`, `hesed`, `sozo`, `exousia`, `dunamis`,
-`shalom`, `ruach`, `pneuma`, `logos`, `charis`, `pistis`, `doxa`, `kabod`,
-and loanwords preachers say: `abba`, `hosanna`, `selah`, `maranatha`,
-`hallelujah`, `alleluia` (`amen` is not aliased: Greek and Hebrew both have
-it, so the list shows). An alias counts as an exact match, even for an
-English word. The file grows when the log shows a miss.
+**Aliases** are a hand-kept file, `src/data/wordAliases.json`, mapping the
+spellings preachers use to a Strong's number: about a hundred words preachers
+commonly name (`agape`, `kairos`, `koinonia`, `logos`, `rhema`, `ruach`,
+`shalom`, `chesed`/`hesed`, `kavod`/`kabod`, ...), their common variant
+spellings, and loanwords (`abba`, `hosanna`, `selah`, `maranatha`,
+`hallelujah`, `alleluia`). Each points at the entry whose meaning is the sense
+preachers mean. `amen` is not aliased: Greek and Hebrew both have it, so the
+list shows. A test checks that each spelling finds its word by the matcher's
+own rules, with a short list of named exceptions (`yahweh`, `tetelestai`...).
+The file grows when the log shows a miss.
 
 ## Data
 
@@ -226,9 +227,8 @@ loaded, a single word behaves as it does today and goes to the description
 search. If the fetch fails, the desk retries on the next lookup and says
 nothing unless a Strong's number was typed, in which case it shows why: the words
 are still loading (and the load starts now if it had not), the device is
-locked (the locked banner), or the normal offline failure. The route also
-sends `english`, the search keys that are English words in the KJV (built
-into `src/data/wordEnglish.json`), which list and never copy.
+locked (the locked banner), or the normal offline failure. The route sends
+the words and the aliases.
 
 `verseWords.json` is large, so the second pull request serves it per verse
 (`GET /api/words/verse?book=&chapter=&verse=`) from the server rather than
@@ -239,7 +239,7 @@ sending it all to the browser.
 | Unit | Does | Depends on |
 | --- | --- | --- |
 | `scripts/build-words.mts`, `src/lib/wordBuild.ts` | Sources → `words.json` (and `verseWords.json`) | downloaded sources |
-| `src/lib/wordSearch.ts` | `normalizeWord`, `buildWordIndex`, `searchWords(index, input)` → ranked matches and whether the top one is a lone exact match | nothing |
+| `src/lib/wordSearch.ts` | `normalizeWord`, `buildWordIndex`, `searchWords(index, input)` → ranked matches and the word to copy (an alias, or a lone pasted-script match) | nothing |
 | `src/lib/wordFormat.ts` | `formatWord(word, { reference?, wordOnly? })` and splitting into parts | `MAX_MESSAGE_CHARS` |
 | `src/lib/wordInput.ts` | `wordQuery`: is the input a Strong's number or a single word that is not a book or a translation code; `wordKeyAction`: which key does what. Browser-safe: the browser never calls `parseInput`, and `reference.ts` carries the KJV | books, translations |
 | `GET /api/words` | Serves `words.json`, long-cached, behind the session gate | `sessionGate` |
@@ -269,8 +269,13 @@ non-letter key for Words in this verse.
 ## Tests
 
 - `wordSearch`: normalising (`agápē`, `Roo-akh`, `doonamis`); exact, starts-with
-  and close ranks; a lone exact match; two exact matches across languages;
-  aliases; ties broken by count; no match.
+  and close ranks; a lone exact spelling lists and does not copy; an alias
+  copies; pasted script copies; two exact matches across languages; ties
+  broken by count; no match.
+- Data: across every distinct KJV word, a list of modern English words and
+  every word's own transliteration, nothing copies unless the spelling is an
+  alias; every alias's spelling finds its word, except named exceptions.
+- `wordRoute`: what the box does with `agape`, `kairos`, `hi`, `G26`, `john`.
 - `wordFormat`: the three-line post; word only; with a reference; Aramaic
   label; a long meaning split into parts with the header repeated.
 - `wordQuery`: `john`, `amp`, `rom 8 28` are left alone; `G26`, `h7307`, `agape`
