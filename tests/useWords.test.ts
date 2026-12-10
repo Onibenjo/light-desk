@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fetchWordIndex } from "../src/app/useWords";
+import { createLoadGuard, fetchWordIndex } from "../src/app/useWords";
 import { searchWords } from "../src/lib/wordSearch";
 
 const body = { words: [{ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agapē", strongs: "agápē", meaning: "love", kjv: "", count: 1 }], aliases: {} };
@@ -13,5 +13,18 @@ describe("fetchWordIndex", () => {
     await expect(fetchWordIndex((async () => new Response("", { status: 401 })) as typeof fetch)).rejects.toThrow();
     await expect(fetchWordIndex((async () => { throw new Error("offline"); }) as typeof fetch)).rejects.toThrow();
     await expect(fetchWordIndex((async () => new Response("{}")) as typeof fetch)).rejects.toThrow();
+  });
+});
+
+describe("createLoadGuard", () => {
+  it("lets only the latest load apply, and none after a cancel", () => {
+    const guard = createLoadGuard();
+    const first = guard.start();
+    expect(guard.isCurrent(first)).toBe(true);
+    const second = guard.start();
+    expect(guard.isCurrent(first)).toBe(false);
+    expect(guard.isCurrent(second)).toBe(true);
+    guard.cancel();
+    expect(guard.isCurrent(second)).toBe(false);
   });
 });

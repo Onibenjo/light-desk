@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Word } from "@/lib/wordTypes";
 import { buildWordIndex, searchWords, wordById, type WordIndex, type WordMatch } from "@/lib/wordSearch";
 
@@ -27,34 +27,44 @@ function whenIdle(run: () => void): () => void {
   return () => clearTimeout(id);
 }
 
+/** Tells one load from another: only the latest started, and not since cancelled, may apply its outcome. */
+export function createLoadGuard() {
+  let current = 0;
+  return {
+    start: () => ++current,
+    isCurrent: (token: number) => token === current,
+    cancel: () => void ++current,
+  };
+}
+
 /** The words, loaded once in the browser and searched there. */
 export function useWords() {
   const [index, setIndex] = useState<WordIndex | null>(null);
   const [state, setState] = useState<WordsState>("loading");
-  const alive = useRef(true);
+  const [guard] = useState(createLoadGuard);
 
   const load = useCallback(() => {
+    const token = guard.start();
     setState("loading");
     fetchWordIndex().then(
       (built) => {
-        if (!alive.current) return;
+        if (!guard.isCurrent(token)) return;
         setIndex(built);
         setState("ready");
       },
       () => {
-        if (alive.current) setState("failed");
+        if (guard.isCurrent(token)) setState("failed");
       },
     );
-  }, []);
+  }, [guard]);
 
   useEffect(() => {
-    alive.current = true;
-    const cancel = whenIdle(load);
+    const cancelIdle = whenIdle(load);
     return () => {
-      alive.current = false;
-      cancel();
+      cancelIdle();
+      guard.cancel();
     };
-  }, [load]);
+  }, [load, guard]);
 
   const search = useCallback(
     (input: string): { matches: WordMatch[]; exact: Word | null } | null => (index ? searchWords(index, input) : null),
