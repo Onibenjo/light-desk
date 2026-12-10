@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import kjv from "../src/data/kjv.json";
 import verseWords from "../src/data/verseWords.json";
 import { BOOKS } from "../src/lib/books";
@@ -34,7 +37,20 @@ describe("kjv.json", () => {
     expect(at("Psalms", 119, 1)).toMatch(/^Blessed are the undefiled in the way/);
     expect(at("Psalms", 119, 169)).toMatch(/^Let my cry come near before thee/);
   });
+  it("is the file the build wrote", () => {
+    const sha = createHash("sha256").update(readFileSync(join(__dirname, "../src/data/kjv.json"))).digest("hex");
+    expect(sha, "kjv.json changed — if you rebuilt it on purpose, update this hash").toBe("4a43ace3d84ea5d6e5bd5fe9fa333c1a78509c26d818fb3f567401793df3ee74");
+  });
+  it("has the letters it had: no verse cut short, no note left in", () => {
+    const all = K.flat(2);
+    // a–z, either case, over the whole text; a lost word or a surviving note moves it
+    expect(all.reduce((n, t) => n + (t.match(/[a-z]/gi)?.length ?? 0), 0), "letters in kjv.json").toBe(3222423);
+    const short = K.flatMap((b, bi) => b.flatMap((c, ci) => c.flatMap((t, vi) => (t.length < 12 ? [`${BOOKS[bi].name} ${ci + 1}:${vi + 1} ${t}`] : []))));
+    expect(short, "verses shorter than 12 characters").toEqual(["John 11:35 Jesus wept."]);
+  });
   it("reads right where it used to be wrong", () => {
+    expect(at("1 Kings", 22, 43)).toContain("in the eyes of the LORD: nevertheless the high places were not taken away");
+    expect(at("3 John", 1, 14)).toContain("face to face. Peace be to thee.");
     expect(at("Genesis", 1, 4)).toBe("And God saw the light, that it was good: and God divided the light from the darkness.");
     expect(at("Genesis", 1, 6)).toMatch(/from the waters\.$/);
     expect(at("Psalms", 23, 1)).toBe("The LORD is my shepherd; I shall not want.");

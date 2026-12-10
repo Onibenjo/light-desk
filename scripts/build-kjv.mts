@@ -10,9 +10,10 @@
  * differently). Every verse is proved: its letters equal a reference text's.
  *
  * The previous file is read from git, not copied into the tree, so the
- * repository carries one Bible. PREVIOUS is the last commit before the
- * rebuild; once the rebuilt file is committed, the build still starts from
- * that same commit, so it gives the same result every time.
+ * repository carries one Bible. PREVIOUS is a commit that holds the file as it
+ * was before the rebuild (the file had not changed since the project's first
+ * commit, e1eee91); the build always starts from it, so it gives the same
+ * result every time, also after the rebuilt file is committed.
  *
  * The reference texts are downloaded into scripts/.words-src/kjv/ (git-ignored);
  * README.md ("Rebuilding the KJV text") has the commands. Licences: both MIT.
@@ -134,8 +135,14 @@ function fail(msg: string): never {
 const previous: string[][][] = JSON.parse(
   execFileSync("git", ["show", `${PREVIOUS}:src/data/kjv.json`], { maxBuffer: 64 << 20, encoding: "utf8" }),
 );
-const scroll: string[][][] = (JSON.parse(readRef("scrollmapper/KJV.json")).books as { chapters: RefChapter[] }[]).map((b) =>
-  b.chapters.map((c) => c.verses.map((v) => v.text)),
+const scroll: string[][][] = (JSON.parse(readRef("scrollmapper/KJV.json")).books as { name: string; chapters: RefChapter[] }[]).map((b, bi) =>
+  b.chapters.map((c, ci) => {
+    if (Number(c.chapter) !== ci + 1) fail(`scrollmapper ${BOOKS[bi]?.name ?? bi}: chapter numbers are not 1..n at index ${ci}`);
+    c.verses.forEach((v, vi) => {
+      if (Number(v.verse) !== vi + 1) fail(`scrollmapper ${BOOKS[bi]?.name ?? bi} ${ci + 1}: verse numbers are not 1..n`);
+    });
+    return c.verses.map((v) => v.text);
+  }),
 );
 const order: string[] = JSON.parse(readRef("aruljohn/Books.json"));
 if (order.length !== 66) fail("aruljohn/Books.json does not list 66 books");
@@ -143,6 +150,7 @@ const arul: string[][][] = order.map((name, i) => {
   if (name !== BOOKS[i].name) fail(`aruljohn book ${i} is ${name}, expected ${BOOKS[i].name}`);
   const file = name.replace(/ /g, "") + ".json";
   return (JSON.parse(readRef(`aruljohn/${file}`)).chapters as RefChapter[]).map((c, ci) => {
+    if (Number(c.chapter) !== ci + 1) fail(`aruljohn ${name}: chapter numbers are not 1..n at index ${ci}`);
     c.verses.forEach((v, vi) => {
       if (Number(v.verse) !== vi + 1) fail(`${name} ${ci + 1}: verse numbers are not 1..n`);
     });

@@ -72,6 +72,12 @@ describe("rebuildChapter", () => {
     expect(out.map((v) => v?.text)).toEqual(A);
     expect(out[1]?.step).toBe("b");
   });
+  it("lowers the capital that began the second piece of a joined verse, unless the verse has one there", () => {
+    const lower = rebuildChapter(["Walked in the way:", "Nevertheless the high places", "Next."], ["Walked in the way: nevertheless the high places", "Next."], ["Walked in the way: nevertheless the high places", "Next."]);
+    expect(lower[0]).toEqual({ text: "Walked in the way: nevertheless the high places", step: "b" });
+    const keep = rebuildChapter(["Face to face.", "Peace be to thee."], ["Face to face. Peace be to thee."], ["Face to face. Peace be to thee."]);
+    expect(keep[0]).toEqual({ text: "Face to face. Peace be to thee.", step: "b" });
+  });
   it("keeps the previous text's spelling when the references disagree", () => {
     const out = rebuildChapter(["Of Judaea, and note: or, x"], ["Of Judaea,"], ["Of Judea,"]);
     expect(out).toEqual([{ text: "Of Judaea,", step: "a" }]);

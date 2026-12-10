@@ -61,6 +61,21 @@ export type Step = "a" | "b" | "c";
 export type RebuiltVerse = { text: string; step: Step };
 
 /**
+ * Join two pieces of one verse with a space. The second piece began its own
+ * verse, so its first letter may be a capital the verse does not have there:
+ * it takes the case the same letter has in the reference at that position.
+ * Nothing else changes.
+ */
+function joinPieces(first: string, second: string, reference: string): string {
+  const refLetters = reference.match(/\p{L}/gu) ?? [];
+  const at = first.match(/\p{L}/gu)?.length ?? 0;
+  const want = refLetters[at];
+  const m = /\p{L}/u.exec(second);
+  if (!m || want === undefined || m[0].toLowerCase() !== want.toLowerCase()) return first + " " + second;
+  return first + " " + second.slice(0, m.index) + want + second.slice(m.index + m[0].length);
+}
+
+/**
  * Rebuild a chapter the previous file numbered differently. For each standard
  * verse position i, with the aruljohn verse A and the scrollmapper verse S
  * (title removed), the first of these that succeeds:
@@ -80,9 +95,10 @@ export function rebuildChapter(previous: string[], arul: string[], scroll: strin
     }
     for (let j = i - 2; j <= i; j++) {
       if (j < 0 || j + 1 >= prev.length) continue;
-      const joined = prev[j] + " " + prev[j + 1];
-      const t = verseWithin(joined, a) ?? verseWithin(joined, s);
-      if (t !== null) return { text: tidyVerse(t), step: "b" as const };
+      for (const ref of [a, s]) {
+        const t = verseWithin(joinPieces(prev[j], prev[j + 1], ref), ref);
+        if (t !== null) return { text: tidyVerse(t), step: "b" as const };
+      }
     }
     if (letters(a) === letters(s)) return { text: tidyVerse(a), step: "c" as const };
     return null;
