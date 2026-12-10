@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import words from "../src/data/words.json";
 import aliases from "../src/data/wordAliases.json";
 import type { Word } from "../src/lib/wordTypes";
+import { buildWordIndex, searchWords } from "../src/lib/wordSearch";
 
 const all = words as Word[];
 const byId = new Map(all.map((w) => [w.id, w]));
@@ -32,5 +33,22 @@ describe("words.json", () => {
     expect(bare(byId.get("G2222")!.script)).toBe(bare("ζωή"));
     expect(bare(byId.get("H7965")!.script)).toBe(bare("שָׁלוֹם"));
   });
-  it.todo("never gives a lone exact match for a common English word");
+  it("never gives a lone exact match for a common English word", () => {
+    const index = buildWordIndex(all, aliases);
+    for (const q of ["love", "grace", "faith", "peace", "hope", "joy", "mercy", "blood", "cross", "man"]) {
+      expect(searchWords(index, q).exact, q).toBeNull();
+    }
+    expect(searchWords(index, "agape").exact?.id).toBe("G26");
+    // Three Strong's entries share the spelling "ruach", so none is a lone match;
+    // the commonest sense must lead the list.
+    expect(searchWords(index, "ruach").matches[0].word.id).toBe("H7307");
+  });
+  it("searches all the words quickly", () => {
+    const index = buildWordIndex(all, aliases);
+    const t = performance.now();
+    searchWords(index, "doonamiss");
+    const ms = performance.now() - t;
+    console.info(`searchWords("doonamiss") took ${ms.toFixed(1)} ms`);
+    expect(ms).toBeLessThan(100);
+  });
 });

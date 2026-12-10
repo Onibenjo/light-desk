@@ -1,0 +1,121 @@
+// Finding a Greek or Hebrew word from a spelling typed by ear.
+//
+// The operator hears "roo-akh" or "doonamis" and types what they heard, so
+// spellings are folded to a rough sound (see normalizeWord) before comparing.
+// A pasted Greek or Hebrew word is matched against the script itself, marks
+// or not. Pure and browser-safe: it runs on every lookup over all the words.
+
+import type { Word } from "./wordTypes";
+
+export type WordRank = "exact" | "prefix" | "close";
+export type WordMatch = { word: Word; rank: WordRank };
+
+export const WORD_LIMIT = 9;
+
+const RANKS: Record<WordRank, number> = { exact: 0, prefix: 1, close: 2 };
+const MIN_PREFIX = 3;
+const NON_LATIN = /[\p{Script=Greek}\p{Script=Hebrew}]/u;
+
+type Key = { text: string; word: Word };
+type Keys = { sound: Key[]; script: Key[] };
+export type WordIndex = { keys: Keys; byId: Map<string, Word> };
+
+const stripMarks = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
+
+/** Rough sound of a Latin spelling: a-z only, with sound-alikes folded together. */
+export function normalizeWord(s: string): string {
+  return stripMarks(s.toLowerCase())
+    .replace(/[^a-z]/g, "")
+    .replace(/oo/g, "u")
+    .replace(/kh/g, "h")
+    .replace(/ch/g, "h")
+    .replace(/ph/g, "f")
+    .replace(/tz/g, "ts")
+    .replace(/c/g, "k")
+    .replace(/w/g, "v")
+    .replace(/(.)\1+/g, "$1");
+}
+
+const scriptKey = (s: string) => stripMarks(s.toLowerCase()).replace(/[^\p{L}]/gu, "");
+
+export function buildWordIndex(words: Word[], aliases: Record<string, string>): WordIndex {
+  const byId = new Map(words.map((w) => [w.id, w]));
+  const sound: Key[] = [];
+  const script: Key[] = [];
+  for (const word of words) {
+    const seen = new Set<string>();
+    for (const raw of [word.translit, word.strongs]) {
+      const text = normalizeWord(raw);
+      if (text && !seen.has(text)) {
+        seen.add(text);
+        sound.push({ text, word });
+      }
+    }
+    const s = scriptKey(word.script);
+    if (s) script.push({ text: s, word });
+  }
+  for (const [spelling, id] of Object.entries(aliases)) {
+    const word = byId.get(id);
+    const text = normalizeWord(spelling);
+    if (word && text) sound.push({ text, word });
+  }
+  return { keys: { sound, script }, byId };
+}
+
+export function wordById(index: WordIndex, id: string): Word | null {
+  const m = /^\s*([gh])0*(\d+)\s*$/i.exec(id);
+  return m ? (index.byId.get(m[1].toUpperCase() + m[2]) ?? null) : null;
+}
+
+/** Whether the edit distance between a and b is at most `max`. */
+function within(a: string, b: string, max: number): boolean {
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    let least = i;
+    for (let j = 1; j <= b.length; j++) {
+      const v = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row[j] = v;
+      if (v < least) least = v;
+    }
+    if (least > max) return false;
+    prev = row;
+  }
+  return prev[b.length] <= max;
+}
+
+function rankOf(input: string, key: string): WordRank | null {
+  if (key === input) return "exact";
+  if (input.length >= MIN_PREFIX && key.startsWith(input)) return "prefix";
+  return within(input, key, input.length <= 5 ? 1 : 2) ? "close" : null;
+}
+
+export function searchWords(
+  index: WordIndex,
+  input: string,
+  limit: number = WORD_LIMIT,
+): { matches: WordMatch[]; exact: Word | null } {
+  const none = { matches: [], exact: null };
+  const inScript = NON_LATIN.test(input);
+  const query = inScript ? scriptKey(input) : normalizeWord(input);
+  if (query.length < (inScript ? 1 : 2)) return none;
+
+  const best = new Map<Word, WordRank>();
+  for (const key of inScript ? index.keys.script : index.keys.sound) {
+    const rank = inScript ? (key.text === query ? "exact" : null) : rankOf(query, key.text);
+    if (!rank) continue;
+    const have = best.get(key.word);
+    if (!have || RANKS[rank] < RANKS[have]) best.set(key.word, rank);
+  }
+
+  const matches = [...best].map(([word, rank]) => ({ word, rank }));
+  matches.sort(
+    (a, b) =>
+      RANKS[a.rank] - RANKS[b.rank] ||
+      b.word.count - a.word.count ||
+      (a.word.id < b.word.id ? -1 : a.word.id > b.word.id ? 1 : 0),
+  );
+  const exacts = matches.filter((m) => m.rank === "exact");
+  return { matches: matches.slice(0, limit), exact: exacts.length === 1 ? exacts[0].word : null };
+}
