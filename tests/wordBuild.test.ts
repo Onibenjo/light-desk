@@ -102,7 +102,27 @@ describe("verse words", () => {
     expect(cleanGloss("\u201Cwhy?\u201D")).toBe("why");
     expect(cleanGloss("'Abba!'")).toBe("Abba");
     expect(cleanGloss("God's")).toBe("God's");
-    expect(cleanGloss("so, then")).toBe("so, then");
+    expect(cleanGloss("(s)he called")).toBe("(s)he called");
+  });
+  it("removes the source's own marks", () => {
+    expect(cleanGloss("\u00BF from")).toBe("from");
+    expect(cleanGloss("Gentiles \u2014")).toBe("Gentiles");
+    expect(cleanGloss("{14.25} having been made manifest")).toBe("having been made manifest");
+    expect(cleanGloss("{7} knowing")).toBe("knowing");
+    expect(cleanGloss("where are? you")).toBe("where are you");
+    expect(cleanGloss("how blessed are! you")).toBe("how blessed are you");
+    expect(cleanGloss("obj. him")).toBe("him");
+    expect(cleanGloss("<obj.>")).toBe("");
+    expect(cleanGloss("and obj. Most High the")).toBe("and Most High the");
+    expect(cleanGloss("you pl. may pray")).toBe("you may pray");
+    expect(cleanGloss("do wash. yourself")).toBe("do wash yourself");
+    expect(cleanGloss("and \u2018No")).toBe("and No");
+    expect(cleanGloss("15 Lord")).toBe("Lord");
+    expect(cleanGloss("do wash, yourself")).toBe("do wash yourself");
+    expect(cleanGloss("the disciple,s")).toBe("the disciples");
+    expect(cleanGloss("so; then")).toBe("so then");
+    expect(cleanGloss("\u2018Abba")).toBe("Abba");
+    expect(cleanGloss("a \u2013")).toBe("a");
   });
   it("reads a Greek and a Hebrew row", () => {
     expect(verseWordOf({ gloss: "loved", strongs: "G0025" }, known)).toEqual(["loved", "G25"]);

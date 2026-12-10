@@ -44,6 +44,18 @@ describe("verseWords.json", () => {
     })));
     expect(bad.slice(0, 10)).toEqual([]);
   });
+  it("has glosses that are plain words, with no source marks", () => {
+    const bad: string[] = [];
+    V.forEach((chapters, b) => chapters.forEach((verses, c) => verses.forEach((list, v) => {
+      for (const [gloss, id] of list) {
+        if (!/^[\p{L}\p{N} '\u2019()-]+$/u.test(gloss) || /^[ '\u2019-]|[ '\u2019-]$/.test(gloss)) bad.push(`${BOOKS[b].name} ${c + 1}:${v + 1} ${id} ${JSON.stringify(gloss)}`);
+      }
+    })));
+    expect(bad.slice(0, 10)).toEqual([]);
+  });
+  it("does not match a name to a different word that only looks like it", () => {
+    expect(ids("Acts", 20, 4)).not.toContain("G4450"); // Pyrrhus is not fire-like
+  });
   it("answers [] for a verse that does not exist", () => {
     expect(wordsOfVerse(V, book("John"), 3, 99)).toEqual([]);
     expect(wordsOfVerse(V, 99, 1, 1)).toEqual([]);

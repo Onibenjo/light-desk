@@ -108,16 +108,19 @@ export function buildWords(raw: RawEntry[], hebrewTranslit: Record<string, strin
 /** Words too common to be worth listing in a verse: the article, "and" (kai), "but/and" (de), the Hebrew object marker. */
 export const SKIP_IN_VERSE: ReadonlySet<string> = new Set(["G3588", "G2532", "G1161", "H853"]);
 
-const EDGE_PUNCTUATION = /^[\s,.;:!?"'\u2018\u2019\u201C\u201D]+|[\s,.;:!?"'\u2018\u2019\u201C\u201D]+$/g;
+const EDGE = /^[\s.:"'\u2018\u2019\u201C\u201D\u00BF\u2014\u2013-]+|[\s.:"'\u2018\u2019\u201C\u201D\u00BF\u2014\u2013-]+$/g;
 
-/** A source gloss as plain text: brackets removed, "/" (the source's prefix separator) as a space, punctuation and quote marks trimmed from the ends. */
+/**
+ * A source gloss as plain words for the screen: the source's {markers}, brackets
+ * and stray marks (? ! , ; and the inverted ?) removed, "/" (its prefix
+ * separator) as a space, the abbreviations "obj." "pl." "sg.", full stops and a leading verse
+ * number ("15 Lord", where the source marks a verse inside the word) dropped, and dashes and quote marks trimmed from the ends.
+ * An apostrophe inside a word stays.
+ */
 export function cleanGloss(raw: string): string {
-  return tidy(raw.replace(/[[\]<>]/g, "").replace(/\//g, " ")).replace(EDGE_PUNCTUATION, "");
-}
-
-/** A dictionary form for comparing: marks (accents, vowel points, cantillation) stripped, lower-cased. */
-export function scriptKey(script: string): string {
-  return script.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const text = raw.replace(/\{[^}]*\}/g, "").replace(/[[\]<>]/g, "").replace(/\//g, " ").replace(/[\u00BF?!,;\u2018]/g, "");
+  // The source's abbreviations ("obj." for the object marker, "pl." for a plural "you") are not words; other full stops go too.
+  return tidy(text.replace(/\b(?:obj|pl|sg)\.(?=\s|$)/g, "").replace(/\./g, "")).replace(/^\d+\s+/, "").replace(EDGE, "");
 }
 
 /** One source row → a verse word, or null when the row is not a word we list. */

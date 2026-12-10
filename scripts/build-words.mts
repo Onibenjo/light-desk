@@ -16,7 +16,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { buildWords, cleanMeaning, tidy, scriptKey, uniqueWords, verseWordOf, type RawEntry } from "../src/lib/wordBuild.ts";
+import { buildWords, cleanMeaning, tidy, uniqueWords, verseWordOf, type RawEntry } from "../src/lib/wordBuild.ts";
 import { BOOKS } from "../src/lib/books.ts";
 import type { VerseWord, VerseWords } from "../src/lib/verseWords.ts";
 
@@ -235,24 +235,23 @@ function* verseRows(file: keyof typeof SOURCE_FILES, greek: boolean): Generator<
 function readVerseWords(
   wordList: { id: string; script: string }[],
   shape: string[][][],
-): { data: VerseWords; outside: number; recovered: number; dropped: Map<string, { count: number; lemma: string }> } {
+): { data: VerseWords; outside: number; recovered: number; mapped: Map<string, string>; dropped: Map<string, { count: number; lemma: string }> } {
   const known: ReadonlySet<string> = new Set(wordList.map((w) => w.id));
-  // Words by language and script, marks stripped, for numbers STEPBible uses and words.json does not.
+  // Words by language and script, exactly (Unicode-normalised, accents and case kept: a looser
+  // match mapped the name Pyrrhus onto "fire-like"), for numbers STEPBible uses and words.json does not.
   const byKey = new Map<string, string[]>();
   for (const w of wordList) {
-    const key = `${w.id[0]}:${scriptKey(w.script)}`;
+    const key = `${w.id[0]}:${w.script.normalize("NFC")}`;
     byKey.set(key, [...(byKey.get(key) ?? []), w.id]);
   }
   let recovered = 0;
+  const mapped = new Map<string, string>(); // each number → id the lemma gave it
   const dropped = new Map<string, { count: number; lemma: string }>();
   const byScript = (lemma: string, lang: "G" | "H") => {
     // A few Greek rows give several forms ("ἔπω, ἐρῶ, εἶπον"); the first that names one word wins.
     for (const form of lemma.split(/,\s*/)) {
-      const ids = byKey.get(`${lang}:${scriptKey(form)}`);
-      if (ids?.length === 1) {
-        recovered++;
-        return ids[0];
-      }
+      const ids = byKey.get(`${lang}:${form.normalize("NFC")}`);
+      if (ids?.length === 1) return ids[0];
     }
     return null;
   };
@@ -264,7 +263,12 @@ function readVerseWords(
   ];
   for (const [file, greek] of files) {
     for (const [book, chapter, verse, row] of verseRows(file, greek)) {
-      const word = verseWordOf(row, known, byScript);
+      const word = verseWordOf(row, known, (lemma, lang) => {
+        const id = byScript(lemma, lang);
+        if (id) mapped.set(row.strongs.replace(/^([GH])0*(\d+).*/, "$1$2"), id);
+        return id;
+      });
+      if (word && !known.has(row.strongs.replace(/^([GH])0*(\d+).*/, "$1$2"))) recovered++;
       if (!word) {
         const id = /^([GH])0*(\d+)/.exec(row.strongs);
         if (id && !known.has(`${id[1]}${id[2]}`)) {
@@ -278,7 +282,7 @@ function readVerseWords(
       else outside++; // a Psalm title, or a verse the KJV numbers differently
     }
   }
-  return { data: data.map((chapters) => chapters.map((verses) => verses.map(uniqueWords))), outside, recovered, dropped };
+  return { data: data.map((chapters) => chapters.map((verses) => verses.map(uniqueWords))), outside, recovered, dropped, mapped };
 }
 
 const raw = [...readGreek(), ...readHebrew()];
@@ -300,6 +304,7 @@ const kjv = JSON.parse(readFileSync(join(import.meta.dirname, "../src/data/kjv.j
 const verses = readVerseWords(words, kjv);
 const verseFile = join(import.meta.dirname, "../src/data/verseWords.json");
 writeFileSync(verseFile, "[\n" + verses.data.map((b) => JSON.stringify(b)).join(",\n") + "\n]\n");
+console.log(`mappings: ${[...verses.mapped].map(([n, id]) => `${n}→${id}`).join(" ")}`);
 const droppedRows = [...verses.dropped.values()].reduce((n, d) => n + d.count, 0);
 console.log(`${verses.recovered} rows with a number words.json lacks were found by their dictionary form, ${droppedRows} still dropped; most frequent:`);
 for (const lang of ["G", "H"]) {
