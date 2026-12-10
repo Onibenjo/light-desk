@@ -1,0 +1,283 @@
+# Greek and Hebrew words — design
+
+## Why
+
+The Pastor names Greek and Hebrew words while preaching ("the word there is
+*agape*"), and the church wants the online congregation to see them: "once
+Pastor mentions any Greek or Hebrew words, let's search for it." The team
+planned to install e-Sword on the Engagement PC and copy from it by hand. That
+is the same alt-tab-and-reformat loop the desk was built to remove for verses.
+
+This adds a word lookup to the desk's one box. The operator types the word as
+heard, and the chat post (the word in its own script, how it is said, and its
+meaning) is on the clipboard.
+
+## Scope
+
+In:
+
+- Looking up one Greek or Hebrew word and copying it as a Mixlr post.
+- Picking a word from the verse on screen (second pull request).
+
+Out:
+
+- Verses in Greek or Hebrew.
+- Replacing e-Sword. It stays on the Engagement PC for study.
+- Words prepared ahead in a service order. Lookups are live only.
+- Searching by English meaning ("Greek for love").
+- Any AI involvement: not for meanings, not for guessing spellings.
+- Editing a meaning before it is copied.
+
+## What you see
+
+### Typing a word
+
+The box placeholder becomes `rom 8 28  ·  agape  ·  or describe it`.
+
+Input is read in this order:
+
+1. A reference or a translation code (`rom 8 28`, `john`, `amp`): as today.
+2. A Strong's number (`G26`, `g26`, `H7307`): that word, copied at once.
+3. A single word: checked against the words. See "Matching".
+4. Anything else: the description search, as today.
+
+For a single word there are three outcomes:
+
+- **One exact match** (`agape`): the word is shown and copied at once, like a
+  verse.
+- **Several matches, or only close ones** (`doonamis`, `ruak`): a list of up to
+  nine candidates. Each row shows the transliteration, the script, the language
+  and the start of the meaning. 1 to 9 picks one and copies it. Nothing is
+  copied until a row is picked. The last row, after the candidates, is
+  **Search verses for "doonamis" instead**, which sends the word to the
+  description search.
+- **No match** (`grace`, `shekinah`): straight to the description search, as
+  today.
+
+### The word on screen
+
+The card shows the post exactly as it will read in Mixlr, using the existing
+part preview, and under it one line that is never copied:
+
+> KJV translates it: love, charity
+
+That line is how the operator checks it is the right word (agape or agapao,
+ruach or rea).
+
+Two copy actions:
+
+- **Copy** (Enter on lookup, C to copy again): the whole post.
+- **Copy word only** (O): the first two lines, without the meaning. For when
+  the Pastor gives their own meaning and the operator wants the spelling in the
+  chat without contradicting the Pastor.
+
+On a phone both are buttons.
+
+### The post
+
+```
+agapē (ἀγάπη)
+Greek · Strong's G26
+love, i.e. affection or benevolence
+```
+
+- Line 1: transliteration, then the script in brackets.
+- Line 2: language, then the source and number. The language is `Greek`,
+  `Hebrew` or `Aramaic`.
+- Line 3 onward: the meaning, Strong's own definition, verbatim. Strong's
+  "derivation" and "KJV usage" fields are not posted.
+
+A post longer than `MAX_MESSAGE_CHARS` is split into parts with lines 1 and 2
+repeated, the same way a long passage is.
+
+### Words in this verse (second pull request)
+
+With a verse on screen, W opens **Words in this verse**: the Greek or Hebrew
+words behind that verse, in verse order, each with the KJV English word it
+stands behind. 1 to 9 copies one; a verse with more than nine words pages. The
+list comes from the KJV, so its English may differ slightly from the NKJV
+wording above it; the panel says so in one short line.
+
+A word picked this way carries the reference on line 2:
+
+```
+Greek · Strong's G26 · John 3:16
+```
+
+For a passage of several verses, the panel lists the first verse and steps
+through the others with the arrow keys.
+
+### Log
+
+Each copied word is logged with kind `word`, label `agapē · G26`, the post as
+the body, and `{ strongs, wordOnly, reference? }` as meta. It shows in `/log`
+with the other kinds and can be copied again from there. It does not appear in
+the recent verses row, which stays verses only.
+
+### Access
+
+Any unlocked device, every branch. No setting.
+
+## Matching
+
+Lives in `src/lib/wordSearch.ts`, pure and tested, in the manner of
+`songSearch.ts`.
+
+Each word has search keys: its posted transliteration, Strong's own
+transliteration, and any aliases. The typed word and every key are normalised
+the same way:
+
+- lower-case; accents, macrons and apostrophes removed (`agápē` → `agape`);
+- sound-alikes folded: `oo` → `u`, `kh` and `ch` → `h`, `ph` → `f`, `c` → `k`,
+  `tz` → `ts`, `w` → `v`, doubled letters → single.
+
+Ranking:
+
+1. **Exact**: normalised input equals a key.
+2. **Starts with**: a key starts with the input (input of three letters or
+   more).
+3. **Close**: edit distance 1 for inputs up to five letters, 2 for longer.
+
+Within a rank, the word that occurs more often in the Bible comes first.
+
+"One exact match" means exactly one word in rank 1. Two exact matches (a Greek
+and a Hebrew word with the same normalised spelling) show the list.
+
+**Aliases** are a small hand-kept file, `src/data/wordAliases.json`, mapping
+the spellings preachers use to a Strong's number where the lexicon's spelling
+is far off: `zoe`, `rhema`, `chesed`, `hesed`, `sozo`, `exousia`, `dunamis`,
+`shalom`, `ruach`, `pneuma`, `logos`, `charis`, `pistis`, `doxa`, `kabod`. An
+alias counts as an exact match. The file grows when the log shows a miss.
+
+## Data
+
+### Sources
+
+| What | Source | Licence |
+| --- | --- | --- |
+| Meaning, KJV usage, Greek transliteration, script | Strong's dictionary, 1890 | Text is public domain |
+| Hebrew and Aramaic transliteration | STEPBible TBESH (Tyndale House) | CC BY 4.0 |
+| How often each word occurs; words per verse (second PR) | KJV tagged with Strong's numbers | KJV is public domain; tagging to be confirmed |
+
+Before any data file is committed, the licence file in each source repository
+is read, not a summary of it. Rules:
+
+- If the ready-made Strong's JSON is GPL, build ours from the CC0 XML
+  (`morphgnt/strongs-dictionary-xml` for Greek and its Hebrew counterpart).
+- If TBESH does not carry a usable transliteration, or its licence is not CC BY
+  as expected, Hebrew posts use Strong's own transliteration.
+- If no tagged KJV has a licence we can ship, the second pull request waits,
+  and ranking falls back to alphabetical within a rank.
+
+Credits go on the verse sources page (`/diag`), in a "Words" block naming each
+source and licence. Never in the chat post.
+
+### Transliteration
+
+- **Greek**: Strong's transliteration with accent marks removed and long-vowel
+  marks kept: `agápē` → `agapē`, `lógos` → `logos`, `zōḗ` → `zōē`.
+- **Hebrew and Aramaic**: STEPBible's modern spelling (`ruach`), falling back
+  to Strong's (`rûwach`) for any entry STEPBible lacks.
+
+### Shape
+
+A build script, `scripts/build-words.ts`, reads the downloaded sources and
+writes `src/data/words.json`, one entry per Strong's number:
+
+```ts
+type Word = {
+  id: string;        // "G26", "H7307"
+  lang: "Greek" | "Hebrew" | "Aramaic";
+  script: string;    // "ἀγάπη"
+  translit: string;  // posted: "agapē"
+  strongs: string;   // Strong's own transliteration, a search key only
+  meaning: string;   // Strong's definition, verbatim
+  kjv: string;       // "love, charity", shown and never posted
+  count: number;     // occurrences in the Bible, for ranking
+};
+```
+
+The script is committed and the output is committed; the downloaded sources
+are not. Aramaic is told apart by the language marker in Strong's Hebrew
+entries.
+
+For the second pull request the same script writes `src/data/verseWords.json`:
+for each verse, the ordered list of `[KJV English word, Strong's id]`.
+
+### Loading
+
+The words are searched in the browser, like the songbook. The desk fetches
+them once from a cached route (`GET /api/words`) after it opens, and holds the
+index in memory; matching never waits on the network. Until the words have
+loaded, a single word behaves as it does today and goes to the description
+search. If the fetch fails, the desk retries on the next lookup and says
+nothing unless a Strong's number was typed, in which case it shows the normal
+offline failure.
+
+`verseWords.json` is large, so the second pull request serves it per verse
+(`GET /api/words/verse?book=&chapter=&verse=`) from the server rather than
+sending it all to the browser.
+
+## Units
+
+| Unit | Does | Depends on |
+| --- | --- | --- |
+| `scripts/build-words.ts` | Sources → `words.json` (and `verseWords.json`) | downloaded sources |
+| `src/lib/wordSearch.ts` | `normalizeWord`, `buildWordIndex`, `searchWords(index, input)` → ranked matches and whether the top one is a lone exact match | nothing |
+| `src/lib/wordFormat.ts` | `formatWord(word, { reference?, wordOnly? })` and splitting into parts | `MAX_MESSAGE_CHARS` |
+| `src/lib/reference.ts` | `parseInput` gains a `word` kind for Strong's numbers and single words that are not references or translation codes | books, translations |
+| `GET /api/words` | Serves `words.json`, long-cached, behind the session gate | `sessionGate` |
+| `src/app/useWords.ts` | Loads the words once and exposes `search` | `/api/words`, `wordSearch` |
+| `src/app/WordCard.tsx`, `WordCandidates.tsx` | The card and the candidate list | `wordFormat`, `useMessageCopy` pattern |
+| `src/app/page.tsx` | Routes a `word` input to the word flow; O key; log entry | all of the above |
+
+`page.tsx` is already 1,300 lines. The word flow goes in its own components
+and hook; the page only gains the routing and the key.
+
+## Copy and terms
+
+Added to `docs/ui-copy.md`:
+
+- **word**: a Greek or Hebrew word that was looked up.
+- **meaning**: its Strong's definition.
+- **Words in this verse**: the panel.
+
+The interface never says "concordance" or "lexicon". "Strong's" appears only
+as the name of the source.
+
+Keys: Enter, 1 to 9, C, O, and W in the second pull request. Bare keys are
+checked for clashes with the desk's existing ones when building; if O or W is
+taken on the desk, the plan names a replacement and this document is updated.
+
+## Tests
+
+- `wordSearch`: normalising (`agápē`, `Roo-akh`, `doonamis`); exact, starts-with
+  and close ranks; a lone exact match; two exact matches across languages;
+  aliases; ties broken by count; no match.
+- `wordFormat`: the three-line post; word only; with a reference; Aramaic
+  label; a long meaning split into parts with the header repeated.
+- `parseInput`: `john`, `amp`, `rom 8 28` unchanged; `G26`, `h7307`, `agape`
+  give `word`; two or more words give a description.
+- Build script: a fixture of a few entries per language produces the expected
+  `Word` rows, including the Greek accent rule and the Hebrew fallback.
+- `/api/words`: refused without a session.
+
+## Delivery
+
+1. **Pull request 1**: data build, matching, the post, the card and candidate
+   list, O, log, `/diag` credits, `docs/ui-copy.md`, `PRODUCT.md`, a What's New
+   entry.
+2. **Pull request 2**: Words in this verse.
+
+## Open risks
+
+- **Mixlr and the scripts.** Posting the script and the transliteration on one
+  line was chosen without a paste test. Hebrew is right to left with vowel
+  points and may reorder the line in the chat. Before the first service, paste
+  `agapē (ἀγάπη) - love · ruach (רוּחַ) - spirit, wind, breath` into Mixlr and
+  look at it on a phone and a laptop. If it breaks, line 1 becomes two lines,
+  transliteration then script, which is a change to `formatWord` only.
+- **By-ear misses.** The log will show how often a typed word finds nothing.
+  The alias file is the first answer; AI help with spelling is a later
+  decision, not part of this design.
+- **Tagging licence** for the second pull request, as above.
