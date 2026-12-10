@@ -45,13 +45,14 @@ A multi-branch tool for Citizens of Light Church only, not a product for the mar
 - Sloppy reference parsing, local and instant (`rom 8 28`, `1cor13v4`, `jude 24`, `john 3 16 amp`); anything else goes to the description search.
 - Thirteen translations (NKJV default; KJV bundled offline). One press copies the verse on screen again in another translation; typing just `tpt` does the same.
 - Verse sources in order: bundled KJV, cache, YouVersion, API.Bible, BibleGateway scrape (against its terms; amber-labelled; to be removed before the repo is ever public), AI-quoted from memory (red warning, manual copy only, can be disabled).
+- Greek and Hebrew words: type a word as heard (`agape`, `ruach`), paste it in its own script, or type a Strong's number (`G26`, `H7307`), and the word's Strong's meaning is copied as a three-line post. Strong's is bundled offline (14,196 words) and searched on the device; no AI is involved. A lone exact match copies at once, otherwise up to nine candidates are listed and nothing is copied until one is picked.
 - Passages longer than the Mixlr limit (`MAX_MESSAGE_CHARS`, default 1000, not yet calibrated) split into parts with the header repeated; `+` copies the next verse; the whole chapter can be opened and any verse clicked.
 - Songs: whole-book local search with fuzzy matching and the matched line shown; each section copied as one Mixlr post; a pinned section (the chorus) copied again with one key; quick-add from pasted lyrics; edit and tidy; import from VideoPsalm with a preview before anything is written and songs edited here left alone.
 - Engagement: the library by section; one-part messages copy straight away, long ones (the Confession) are copied part by part like a song; searchable from any tab through the command palette.
 - Service orders: songs and messages in service order, one active at a time, editable for one service without touching the library; concurrent edits are detected and reloaded rather than merged.
 - Log: everything copied, by day, searchable, with a jump to the last Sunday.
 - Attendance: the listener count of the branch's Mixlr channel, read by the server every five minutes while a service is live, kept per service with its half-hour readings, average and peak, the service order used, and a report to copy into WhatsApp. It replaces the count a volunteer wrote down every half hour.
-- Keyboard-first on the laptop: Enter, `+`, 1 to 9, P, C, Esc, `?`, ⌘K. Touch-first on the phone: no automatic focus stealing, a Go button, 44px targets where they have been added.
+- Keyboard-first on the laptop: Enter, `+`, `-`, 1 to 9, P, C, Esc, `?`, ⌘K. For a word on screen, Enter copies it again (or its next part) and `-` copies the word only, the first two lines without the meaning. Touch-first on the phone: no automatic focus stealing, a Go button, 44px targets where they have been added.
 - Terminology: the glossary and interface voice live in `docs/ui-copy.md` and are binding for interface copy. In short: "desk" (the main screen), "copy" (what the app does; the operator pastes in Mixlr), "section" (one numbered part of a song), "part" (one Mixlr post of a message or passage), "service order" (the order of service; the code still says `setlist`), "Engagement" (the tab; never "Messages", which in church speech means the sermon), "library" (the engagement library), "verse sources" (the diagnostics page).
 - Constraints: Next.js 16 App Router, Tailwind 4, Turso/libSQL, deployed standalone in Docker (Coolify) or on Vercel. The tree is small: nine pages, no component library.
 - Undecided: the Mixlr message limit (to be calibrated by pasting a long block); YouVersion and API.Bible translation ids once keys are approved.
@@ -69,6 +70,7 @@ A multi-branch tool for Citizens of Light Church only, not a product for the mar
 - The engagement document: `docs/CLC ONLINE SERVICE ENGAGEMENT DOCUMENT.txt` and `docs/CLC_Engagement_ReStructured.docx`, seeded into `src/data/messages.seed.json` (18 sections, 115 messages in the local library).
 - The songbook: `SongBooks/` (VideoPsalm exports), 2,222 songs in the local database.
 - Bundled KJV text: `src/data/kjv.json` (public domain).
+- Bundled Greek, Hebrew and Aramaic words with Strong's meanings: `src/data/words.json`, built by `npm run words:build`; the sources and their licences are credited on `/diag`.
 - Photos in `docs/IMG_1476-1479.heic`, content not reviewed.
 - The church logo from the website: `public/brand/clc-logo.png`.
 - The UI audit of 2026-09-14: `docs/ui-audit.md`.

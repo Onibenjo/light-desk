@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Icon from "../Icon";
 import PageShell from "../PageShell";
+import { WORD_SOURCES } from "@/lib/wordSources";
 import { describeFailure, failureFrom, OFFLINE, unlockHref, type Failure } from "@/lib/apiError";
 
 type Check = { name: string; ok: boolean; detail: string; ms?: number };
@@ -129,6 +130,21 @@ export default function DiagPage() {
               ))}
             </ul>
             {data.hint && <p className="mt-3 text-xs text-[var(--muted)]">{data.hint}</p>}
+          </section>
+          <section className="card rise p-4">
+            <h2 className="eyebrow mb-2">Words</h2>
+            <p className="mb-2 text-sm text-ink-300">Greek and Hebrew words come from these sources.</p>
+            <ul className="divide-y divide-ink-700 text-sm">
+              {WORD_SOURCES.map((s) => (
+                <li key={s.name} className="space-y-1 py-2">
+                  <a href={s.url} target="_blank" rel="noopener noreferrer" className="break-words text-ink-200 underline">
+                    {s.name}
+                  </a>
+                  <p className="text-ink-400">{s.provides}</p>
+                  <p className="text-xs text-[var(--muted)]">{s.licence}</p>
+                </li>
+              ))}
+            </ul>
           </section>
           {data.youversionBibles.length > 0 && (
             <details className="card rise p-4 text-sm">
