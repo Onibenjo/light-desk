@@ -1,5 +1,5 @@
 import { findService, groupOf, refreshFigures, videoIdOf, type ServiceWithReadings } from "@/db/attendance";
-import { anyCodeWaiting, applyCodes, branchesWithTelegram, claimReport, claimUpdate, markEdited, markPosted, releaseReport, releaseUpdate, reportsDue, reportsPosted, servicesLive, setTelegramError } from "@/db/telegram";
+import { anyCodeWaiting, applyCodes, branchesWithTelegram, claimReport, claimUpdate, markEdited, markPosted, postedAmong, releaseReport, releaseUpdate, reportsDue, reportsPosted, servicesLive, setTelegramError } from "@/db/telegram";
 import type { Mark } from "./attendance";
 import { combinedReport, engagementReady, engagementReport, groupLead, liveUpdate, shownLikes, shownViews } from "./attendanceReports";
 import { fetchVideos, type YouTubeResult, type YouTubeVideo } from "./youtube";
@@ -91,7 +91,9 @@ export async function deliverReports(now: number = Date.now(), bot: Bot = realBo
       const groups = new Map<number, ServiceWithReadings[]>();
       for (const id of await servicesLive(t.branchId, now - POST_WINDOW_MS)) {
         const group = await groupOf(t.branchId, id, now);
-        if (group.length > 0 && !groups.has(groupLead(group).service.id)) groups.set(groupLead(group).service.id, group);
+        // A group with a report out is kept up to date by edits, not by updates.
+        if (group.length === 0 || (await postedAmong(group.map((m) => m.service.id))).length > 0) continue;
+        if (!groups.has(groupLead(group).service.id)) groups.set(groupLead(group).service.id, group);
       }
       for (const [leadId, group] of groups) {
         const marks = group.filter((m) => m.service.endedAt === null).map((m) => updateMark(m, now));
@@ -108,6 +110,7 @@ export async function deliverReports(now: number = Date.now(), bot: Bot = realBo
       for (const id of await reportsDue(t.branchId, Math.max(now - POST_WINDOW_MS, t.linkedAt))) {
         const group = await groupOf(t.branchId, id, now);
         if (group.length === 0 || groupLead(group).service.id !== id) continue;
+        if ((await postedAmong(group.map((m) => m.service.id))).length > 0) continue;
         if (group.some((m) => m.service.endedAt === null) || group.every((m) => m.readings.length === 0)) continue;
         if (!(await claimReport(id, now))) continue;
         const html = messageFor(group, t.branchName, now);
@@ -123,9 +126,10 @@ export async function deliverReports(now: number = Date.now(), bot: Bot = realBo
       for (const p of await reportsPosted(t.branchId, now - EDIT_WINDOW_MS)) {
         const group = await groupOf(t.branchId, p.id, now);
         if (group.length === 0) continue;
-        // A report posted on its own before it had a partner keeps describing just that service.
-        const mine = groupLead(group).service.id === p.id ? group : group.filter((m) => m.service.id === p.id);
-        const html = messageFor(mine, t.branchName, now);
+        // The group's message is the first posted member's; any other posted member is left alone.
+        const [owner] = await postedAmong(group.map((m) => m.service.id));
+        if (!owner || owner.id !== p.id) continue;
+        const html = messageFor(group, t.branchName, now);
         if (html === p.text) continue;
         const edited = await bot.edit(p.chatId, p.messageId, html);
         if (edited.ok) {
