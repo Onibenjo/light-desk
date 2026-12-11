@@ -1,8 +1,22 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, max, ne, sql } from "drizzle-orm";
 import { db } from "./index";
-import { branches, listenerReadings, services, setlists } from "./schema";
+import { branches, listenerReadings, services, setlists, youtubeFigures } from "./schema";
 import type { MixlrSnapshot } from "@/lib/mixlr";
+import type { YouTubeChannel, YouTubeVideo } from "@/lib/youtube";
 import { POLL_MS, type Reading } from "@/lib/attendance";
+
+export type Platform = "mixlr" | "youtube";
+
+/** What YouTube reported for a service's video, and what the operator typed over or beside it. */
+export interface YouTubeFigures {
+  views: number | null;
+  likes: number | null;
+  fetchedAt: number | null;
+  viewsTyped: number | null;
+  likesTyped: number | null;
+  watchHours: number | null;
+  newSubscribers: number | null;
+}
 
 /**
  * A service as it goes over the wire. Times are epoch milliseconds, not the ISO
@@ -18,12 +32,17 @@ export interface ServiceRecord {
   scheduledStart: number | null;
   scheduledEnd: number | null;
   setlistId: number | null;
+  platform: Platform;
+  preacher: string | null;
+  downtime: string | null;
 }
 
 export interface ServiceWithReadings {
   service: ServiceRecord;
   /** Oldest first. */
   readings: Reading[];
+  /** Null for a Mixlr service. */
+  figures: YouTubeFigures | null;
 }
 
 type Row = typeof services.$inferSelect;
@@ -40,8 +59,13 @@ function toRecord(row: Row): ServiceRecord {
     scheduledStart: ms(row.scheduledStart),
     scheduledEnd: ms(row.scheduledEnd),
     setlistId: row.setlistId,
+    platform: row.platform === "youtube" ? "youtube" : "mixlr",
+    preacher: row.preacher,
+    downtime: row.downtime,
   };
 }
+
+const VIDEO_PREFIX = "youtube:";
 
 /** This service, and only if it belongs to this branch. */
 function owned(branchId: number, id: number) {
@@ -64,13 +88,13 @@ export async function getChannel(branchId: number): Promise<string | null> {
  * cleared or changed: nothing will read the old channel again to end it.
  */
 export async function setChannel(branchId: number, channel: string | null): Promise<void> {
-  if ((await getChannel(branchId)) !== channel) await closeOpen(branchId, null);
+  if ((await getChannel(branchId)) !== channel) await closeOpen(branchId, null, "mixlr");
   await db.update(branches).set({ mixlrChannel: channel }).where(eq(branches.id, branchId));
 }
 
-/** Ends whatever the branch had on air: Mixlr says its channel no longer exists. */
-export async function endOpenServices(branchId: number): Promise<void> {
-  await closeOpen(branchId, null);
+/** Ends whatever the branch had on air on this platform: Mixlr says its channel no longer exists, or the channel was cleared. */
+export async function endOpenServices(branchId: number, platform: Platform = "mixlr"): Promise<void> {
+  await closeOpen(branchId, null, platform);
 }
 
 /** Every branch the poller has to look at. */
@@ -107,11 +131,12 @@ async function lastReadingAt(serviceId: number): Promise<number | null> {
  * may have been away, and a service that ended on Sunday did not last until
  * the server came back on Monday.
  */
-async function closeOpen(branchId: number, keep: number | null): Promise<void> {
-  const open = await db
-    .select({ id: services.id, startedAt: services.startedAt })
+async function closeOpen(branchId: number, keep: number | null, platform: Platform, only?: (key: string) => boolean): Promise<void> {
+  const rows = await db
+    .select({ id: services.id, startedAt: services.startedAt, key: services.mixlrKey })
     .from(services)
-    .where(and(eq(services.branchId, branchId), isNull(services.endedAt), keep === null ? undefined : ne(services.id, keep)));
+    .where(and(eq(services.branchId, branchId), eq(services.platform, platform), isNull(services.endedAt), keep === null ? undefined : ne(services.id, keep)));
+  const open = only ? rows.filter((r) => only(r.key)) : rows;
   for (const s of open) {
     const last = await lastReadingAt(s.id);
     await db
@@ -161,7 +186,7 @@ async function storeReading(serviceId: number, at: number, listeners: number): P
 export async function recordSnapshot(branchId: number, snapshot: MixlrSnapshot, now: number): Promise<Recorded> {
   const { broadcast, event } = snapshot;
   if (!snapshot.live || !broadcast) {
-    await closeOpen(branchId, null);
+    await closeOpen(branchId, null, "mixlr");
     return { kind: "off-air" };
   }
 
@@ -174,7 +199,7 @@ export async function recordSnapshot(branchId: number, snapshot: MixlrSnapshot, 
   const [latest] = await db
     .select()
     .from(services)
-    .where(and(eq(services.branchId, branchId), eq(services.mixlrKey, key)))
+    .where(and(eq(services.branchId, branchId), eq(services.platform, "mixlr"), eq(services.mixlrKey, key)))
     .orderBy(desc(services.startedAt))
     .limit(1);
   let row: Row | undefined;
@@ -209,10 +234,187 @@ export async function recordSnapshot(branchId: number, snapshot: MixlrSnapshot, 
     .update(services)
     .set({ title, scheduledStart: date(event?.startsAt ?? null), scheduledEnd: date(event?.endsAt ?? null), endedAt: null })
     .where(eq(services.id, row.id));
-  await closeOpen(branchId, row.id);
+  await closeOpen(branchId, row.id, "mixlr");
 
   if (broadcast.listeners !== null) await storeReading(row.id, now, broadcast.listeners);
   return { kind: "live", serviceId: row.id, listeners: broadcast.listeners, started };
+}
+
+// ---------------------------------------------------------------------------
+// YouTube: the branch's channel, and recording its live videos.
+// ---------------------------------------------------------------------------
+
+export async function getYouTubeChannel(branchId: number): Promise<{ id: string; title: string; uploads: string } | null> {
+  const [row] = await db
+    .select({ id: branches.youtubeChannel, title: branches.youtubeTitle, uploads: branches.youtubeUploads })
+    .from(branches)
+    .where(eq(branches.id, branchId))
+    .limit(1);
+  if (!row?.id || !row.uploads) return null;
+  return { id: row.id, title: row.title ?? row.id, uploads: row.uploads };
+}
+
+/** Null stops recording for the branch. A YouTube service still on air is ended when the channel is cleared or changed, as `setChannel` does for Mixlr. */
+export async function setYouTubeChannel(branchId: number, channel: YouTubeChannel | null): Promise<void> {
+  const current = await getYouTubeChannel(branchId);
+  if ((current?.id ?? null) !== (channel?.id ?? null)) await closeOpen(branchId, null, "youtube");
+  await db
+    .update(branches)
+    .set({ youtubeChannel: channel?.id ?? null, youtubeTitle: channel?.title ?? null, youtubeUploads: channel?.uploads ?? null, youtubeError: null })
+    .where(eq(branches.id, branchId));
+}
+
+export async function branchesWithYouTube(): Promise<{ branchId: number; uploads: string; quotaUntil: number | null }[]> {
+  const rows = await db
+    .select({ branchId: branches.id, uploads: branches.youtubeUploads, quotaUntil: branches.youtubeQuotaUntil })
+    .from(branches)
+    .where(isNotNull(branches.youtubeUploads))
+    .orderBy(asc(branches.id));
+  return rows.flatMap((r) => (r.uploads ? [{ branchId: r.branchId, uploads: r.uploads, quotaUntil: r.quotaUntil }] : []));
+}
+
+/** Only the keys given are written. "all" is for the quota, which belongs to the API key, not to a branch. */
+export async function setYouTubeState(branchId: number | "all", state: { error?: string | null; quotaUntil?: number | null }): Promise<void> {
+  const set: { youtubeError?: string | null; youtubeQuotaUntil?: number | null } = {};
+  if (state.error !== undefined) set.youtubeError = state.error;
+  if (state.quotaUntil !== undefined) set.youtubeQuotaUntil = state.quotaUntil;
+  if (Object.keys(set).length === 0) return;
+  await db.update(branches).set(set).where(branchId === "all" ? undefined : eq(branches.id, branchId));
+}
+
+export async function getYouTubeState(branchId: number): Promise<{ error: string | null; quotaUntil: number | null }> {
+  const [row] = await db.select({ error: branches.youtubeError, quotaUntil: branches.youtubeQuotaUntil }).from(branches).where(eq(branches.id, branchId)).limit(1);
+  return { error: row?.error ?? null, quotaUntil: row?.quotaUntil ?? null };
+}
+
+export async function getReportHeading(branchId: number): Promise<string | null> {
+  const [row] = await db.select({ heading: branches.reportHeading }).from(branches).where(eq(branches.id, branchId)).limit(1);
+  return row?.heading ?? null;
+}
+
+export async function setReportHeading(branchId: number, heading: string | null): Promise<void> {
+  await db.update(branches).set({ reportHeading: heading }).where(eq(branches.id, branchId));
+}
+
+export type RecordedVideo = { videoId: string; serviceId: number; viewers: number | null; started: boolean };
+
+/**
+ * Writes one look at a branch's live videos into the record, as `recordSnapshot`
+ * does for Mixlr: each live video's service is found or made (and reopened
+ * within REJOIN_MS), its count stored as a reading and its figures kept; then
+ * any open YouTube service whose video is not live is ended at its last reading.
+ * It only ever touches `youtube` services, and `recordSnapshot` only `mixlr` ones.
+ */
+export async function recordYouTube(branchId: number, videos: YouTubeVideo[], now: number): Promise<RecordedVideo[]> {
+  const recorded: RecordedVideo[] = [];
+  const liveKeys = new Set<string>();
+  for (const video of videos) {
+    if (!video.live) continue;
+    const key = `${VIDEO_PREFIX}${video.id}`;
+    if (liveKeys.has(key)) continue;
+    liveKeys.add(key);
+    const startedAt = video.startedAt ?? Math.floor(now / POLL_MS) * POLL_MS;
+
+    const [latest] = await db
+      .select()
+      .from(services)
+      .where(and(eq(services.branchId, branchId), eq(services.platform, "youtube"), eq(services.mixlrKey, key)))
+      .orderBy(desc(services.startedAt))
+      .limit(1);
+    let row: Row | undefined;
+    if (latest) {
+      const lastSeen = (await lastReadingAt(latest.id)) ?? latest.startedAt.getTime();
+      if (now - lastSeen <= REJOIN_MS) row = latest;
+    }
+
+    let started = false;
+    if (!row) {
+      const [active] = await db
+        .select({ id: setlists.id })
+        .from(setlists)
+        .where(and(eq(setlists.branchId, branchId), eq(setlists.active, true)))
+        .limit(1);
+      const inserted = await db
+        .insert(services)
+        .values({ branchId, mixlrKey: key, platform: "youtube", title: video.title, startedAt: new Date(startedAt), setlistId: active?.id ?? null, createdAt: new Date(now) })
+        .onConflictDoNothing()
+        .returning({ id: services.id });
+      started = inserted.length > 0;
+      [row] = await db
+        .select()
+        .from(services)
+        .where(and(eq(services.branchId, branchId), eq(services.mixlrKey, key), eq(services.startedAt, new Date(startedAt))))
+        .limit(1);
+      if (!row) throw new Error(`service ${key} for branch ${branchId} was neither inserted nor found`);
+    }
+
+    await db.update(services).set({ title: video.title, endedAt: null }).where(eq(services.id, row.id));
+    if (video.viewers !== null) await storeReading(row.id, now, video.viewers);
+    await db
+      .insert(youtubeFigures)
+      .values({ serviceId: row.id, views: video.views, likes: video.likes, fetchedAt: now })
+      .onConflictDoUpdate({
+        target: youtubeFigures.serviceId,
+        set: { views: sql`coalesce(excluded.views, ${youtubeFigures.views})`, likes: sql`coalesce(excluded.likes, ${youtubeFigures.likes})`, fetchedAt: now },
+      });
+    recorded.push({ videoId: video.id, serviceId: row.id, viewers: video.viewers, started });
+  }
+  await closeOpen(branchId, null, "youtube", (key) => !liveKeys.has(key));
+  return recorded;
+}
+
+/** Ended YouTube services still worth a look: a video's total views and likes keep growing for a day after the stream. */
+export async function youtubeToRefresh(branchId: number, now: number): Promise<{ serviceId: number; videoId: string }[]> {
+  const rows = await db
+    .select({ id: services.id, key: services.mixlrKey })
+    .from(services)
+    .where(and(eq(services.branchId, branchId), eq(services.platform, "youtube"), isNotNull(services.endedAt), gte(services.endedAt, new Date(now - 24 * 60 * 60 * 1000))))
+    .orderBy(asc(services.id));
+  return rows.map((r) => ({ serviceId: r.id, videoId: r.key.slice(VIDEO_PREFIX.length) }));
+}
+
+/** Updates views, likes and the time only where YouTube gave a value; a hidden count never wipes a good one. */
+export async function refreshFigures(serviceId: number, video: YouTubeVideo, now: number): Promise<void> {
+  await db.insert(youtubeFigures).values({ serviceId }).onConflictDoNothing();
+  const set: { views?: number; likes?: number; fetchedAt: number } = { fetchedAt: now };
+  if (video.views !== null) set.views = video.views;
+  if (video.likes !== null) set.likes = video.likes;
+  await db.update(youtubeFigures).set(set).where(eq(youtubeFigures.serviceId, serviceId));
+}
+
+export type TypedFields = Partial<{
+  watchHours: number | null;
+  newSubscribers: number | null;
+  viewsTyped: number | null;
+  likesTyped: number | null;
+  preacher: string | null;
+  downtime: string | null;
+}>;
+
+/**
+ * Saves what the operator typed. The four figures belong to a YouTube service
+ * ("not-youtube" otherwise); preacher and downtime to any. Values arrive
+ * already checked; this only stores them.
+ */
+export async function saveTyped(branchId: number, id: number, fields: TypedFields): Promise<ServiceWithReadings | "gone" | "not-youtube"> {
+  const [row] = await db.select().from(services).where(owned(branchId, id)).limit(1);
+  if (!row) return "gone";
+  const { preacher, downtime } = fields;
+  const figureSet: Partial<Omit<typeof youtubeFigures.$inferInsert, "serviceId">> = {};
+  for (const k of ["watchHours", "newSubscribers", "viewsTyped", "likesTyped"] as const) {
+    if (fields[k] !== undefined) figureSet[k] = fields[k];
+  }
+  if (Object.keys(figureSet).length > 0 && row.platform !== "youtube") return "not-youtube";
+
+  const set: { preacher?: string | null; downtime?: string | null } = {};
+  if (preacher !== undefined) set.preacher = preacher;
+  if (downtime !== undefined) set.downtime = downtime;
+  if (Object.keys(set).length > 0) await db.update(services).set(set).where(eq(services.id, id));
+  if (Object.keys(figureSet).length > 0) {
+    await db.insert(youtubeFigures).values({ serviceId: id }).onConflictDoNothing();
+    await db.update(youtubeFigures).set(figureSet).where(eq(youtubeFigures.serviceId, id));
+  }
+  return (await findService(branchId, id)) ?? "gone";
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +433,27 @@ async function readingsFor(ids: number[]): Promise<Map<number, Reading[]>> {
   return byService;
 }
 
+async function figuresFor(rows: Row[]): Promise<Map<number, YouTubeFigures>> {
+  const ids = rows.filter((r) => r.platform === "youtube").map((r) => r.id);
+  const byService = new Map<number, YouTubeFigures>();
+  if (ids.length === 0) return byService;
+  const found = await db.select().from(youtubeFigures).where(inArray(youtubeFigures.serviceId, ids));
+  for (const f of found) {
+    byService.set(f.serviceId, {
+      views: f.views,
+      likes: f.likes,
+      fetchedAt: f.fetchedAt,
+      viewsTyped: f.viewsTyped,
+      likesTyped: f.likesTyped,
+      watchHours: f.watchHours,
+      newSubscribers: f.newSubscribers,
+    });
+  }
+  const none: YouTubeFigures = { views: null, likes: null, fetchedAt: null, viewsTyped: null, likesTyped: null, watchHours: null, newSubscribers: null };
+  for (const id of ids) if (!byService.has(id)) byService.set(id, { ...none });
+  return byService;
+}
+
 /** How many services the list shows. Two a week for a year; older ones are still in the database and its backups. */
 export const SERVICE_LIMIT = 120;
 
@@ -238,14 +461,16 @@ export const SERVICE_LIMIT = 120;
 export async function listServices(branchId: number, limit = SERVICE_LIMIT): Promise<ServiceWithReadings[]> {
   const rows = await db.select().from(services).where(eq(services.branchId, branchId)).orderBy(desc(services.startedAt)).limit(limit);
   const readings = await readingsFor(rows.map((r) => r.id));
-  return rows.map((r) => ({ service: toRecord(r), readings: readings.get(r.id) ?? [] }));
+  const figures = await figuresFor(rows);
+  return rows.map((r) => ({ service: toRecord(r), readings: readings.get(r.id) ?? [], figures: figures.get(r.id) ?? null }));
 }
 
 export async function findService(branchId: number, id: number): Promise<ServiceWithReadings | null> {
   const [row] = await db.select().from(services).where(owned(branchId, id)).limit(1);
   if (!row) return null;
   const readings = await readingsFor([row.id]);
-  return { service: toRecord(row), readings: readings.get(row.id) ?? [] };
+  const figures = await figuresFor([row]);
+  return { service: toRecord(row), readings: readings.get(row.id) ?? [], figures: figures.get(row.id) ?? null };
 }
 
 /**
@@ -270,6 +495,10 @@ export async function deleteService(branchId: number, id: number): Promise<boole
   const [row] = await db.select({ id: services.id }).from(services).where(owned(branchId, id)).limit(1);
   if (!row) return false;
   // Readings first: they reference the service. One batch, so a service is never left without its readings or the other way round.
-  await db.batch([db.delete(listenerReadings).where(eq(listenerReadings.serviceId, id)), db.delete(services).where(owned(branchId, id))]);
+  await db.batch([
+    db.delete(listenerReadings).where(eq(listenerReadings.serviceId, id)),
+    db.delete(youtubeFigures).where(eq(youtubeFigures.serviceId, id)),
+    db.delete(services).where(owned(branchId, id)),
+  ]);
   return true;
 }
