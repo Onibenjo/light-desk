@@ -345,6 +345,260 @@ describe("posting reports", () => {
     expect(calls[2]).toMatchObject({ kind: "edit", messageId: 101 });
     expect(await delivery.sendReportNow(1, "CLC Ilorin", "-100", 9999, at("16:50"), bot)).toBe("gone");
   });
+
+  describe("with YouTube", () => {
+    const video = (viewers: number, change: Record<string, unknown> = {}) => ({ id: "vid1", title: "Midweek Service", live: true, startedAt: at("16:24"), viewers, views: 10, likes: 1, ...change });
+
+    async function sameSetlist() {
+      const setlists = await import("../src/db/setlists");
+      const order = await setlists.createSetlist(1, "Midweek 11 Nov");
+      await setlists.updateSetlist(1, order.id, { active: true });
+    }
+
+    it("posts one message for the group once the later platform has ended, and nothing more", async () => {
+      await connect(at("12:00"));
+      await sameSetlist();
+      await service(); // Mixlr ends 16:35
+      await attendance.recordYouTube(1, [video(120)], at("16:25"));
+      await attendance.recordYouTube(1, [video(130)], at("16:35"));
+      await attendance.recordYouTube(1, [video(140)], at("16:45"));
+      const { bot, calls } = fakeBot();
+      const [mid] = await delivery.deliverReports(at("16:40"), bot);
+      expect(mid.posted).toEqual([]);
+      await attendance.recordYouTube(1, [], at("16:50"));
+      const [end] = await delivery.deliverReports(at("16:50"), bot);
+      expect(end.posted).toHaveLength(1);
+      const [later] = await delivery.deliverReports(at("16:55"), bot);
+      expect(later).toMatchObject({ updates: [], posted: [], edited: [] });
+      const sent = calls.filter((c) => c.kind === "send" && !c.html.includes(delivery.SO_FAR));
+      expect(sent).toHaveLength(1);
+      expect(sent[0].html).toContain("Mixlr and YouTube attendance");
+      expect(sent[0].html).toContain("MIXLR ALL STATS");
+      expect(sent[0].html).toContain("YOUTUBE ALL STATS");
+    });
+
+    it("posts one live update for both platforms at a half hour, once", async () => {
+      await connect(at("12:00"));
+      await sameSetlist();
+      for (let m = 25; m <= 65; m += 5) {
+        const t = at(`${String(16 + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+        await attendance.recordSnapshot(1, live(30 + m / 5), t);
+        await attendance.recordYouTube(1, [video(100 + m)], t);
+      }
+      const { bot, calls } = fakeBot();
+      const [first] = await delivery.deliverReports(at("17:05"), bot);
+      const [again] = await delivery.deliverReports(at("17:05"), bot);
+      expect(first.updates).toHaveLength(1);
+      expect(again.updates).toEqual([]);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].html).toContain("Mixlr Stats");
+      expect(calls[0].html).toContain("YouTube Stats");
+    });
+
+    describe("a YouTube member that is no longer being looked at", () => {
+      it("does not hold the report back past half an hour, and posts it with the back-on-air note", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await service(); // Mixlr ends 16:35
+        await attendance.recordYouTube(1, [video(120)], at("16:25"));
+        await attendance.recordYouTube(1, [video(130)], at("16:55"));
+        const { bot, calls } = fakeBot();
+        const [soon] = await delivery.deliverReports(at("17:20"), bot);
+        expect(soon.posted).toEqual([]);
+        const [due] = await delivery.deliverReports(at("17:30"), bot);
+        expect(due.posted).toHaveLength(1);
+        const sent = calls.filter((c) => c.kind === "send" && !c.html.includes(delivery.SO_FAR));
+        expect(sent).toHaveLength(1);
+        expect(sent[0].html).toContain(delivery.BACK_ON_AIR);
+        expect(sent[0].html).toContain("YOUTUBE ALL STATS");
+        // It comes back and ends: the posted message loses the note.
+        await attendance.recordYouTube(1, [], at("17:35"));
+        await delivery.deliverReports(at("17:40"), bot);
+        expect(calls.at(-1)).toMatchObject({ kind: "edit" });
+        expect(calls.at(-1)!.html).not.toContain(delivery.BACK_ON_AIR);
+      });
+
+      it("posts when the stale one is the lead and the Mixlr service ended", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await attendance.recordYouTube(1, [video(120, { startedAt: at("16:20") })], at("16:25"));
+        await service();
+        const { bot } = fakeBot();
+        expect((await delivery.deliverReports(at("16:50"), bot))[0].posted).toEqual([]);
+        expect((await delivery.deliverReports(at("17:00"), bot))[0].posted).toHaveLength(1);
+      });
+
+      it("keeps holding the report while the video is seen every round", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await service();
+        const { bot } = fakeBot();
+        for (let m = 25; m <= 120; m += 5) {
+          const t = at(`${String(16 + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+          await attendance.recordYouTube(1, [video(100 + m)], t);
+          const [out] = await delivery.deliverReports(t, bot);
+          expect(out.posted).toEqual([]);
+        }
+        await attendance.recordYouTube(1, [], at("18:30"));
+        expect((await delivery.deliverReports(at("18:30"), bot))[0].posted).toHaveLength(1);
+      });
+    });
+
+    describe("a group whose report is out", () => {
+      const later = (viewers: number) => video(viewers, { startedAt: at("16:30") });
+
+      it("edits the lead's message when the partner goes live, with the note, then without it", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await service();
+        const { bot, calls } = fakeBot();
+        await delivery.deliverReports(at("16:40"), bot);
+        // On air long enough that the 17:00 mark has a reading at or after it: an update would be due for an unposted group.
+        for (let m = 30; m <= 65; m += 5) {
+          await attendance.recordYouTube(1, [later(100 + m)], at(`${String(16 + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`));
+        }
+        const [back] = await delivery.deliverReports(at("17:05"), bot);
+        expect(back.updates).toEqual([]);
+        expect(back.posted).toEqual([]);
+        expect(calls.map((c) => c.kind)).toEqual(["send", "edit"]);
+        expect(calls[1]).toMatchObject({ kind: "edit", messageId: 100 });
+        expect(calls[1].html).toContain("YOUTUBE ALL STATS");
+        expect(calls[1].html).toContain(delivery.BACK_ON_AIR);
+        await attendance.recordYouTube(1, [], at("17:10"));
+        await delivery.deliverReports(at("17:15"), bot);
+        expect(calls.map((c) => c.kind)).toEqual(["send", "edit", "edit"]);
+        expect(calls[2].html).not.toContain(delivery.BACK_ON_AIR);
+        expect(calls[2].html).toContain("YOUTUBE ALL STATS");
+      });
+
+      it("keeps a solo-posted non-lead's message as the group's when an earlier service becomes the lead", async () => {
+        await connect(at("12:00"));
+        await service(); // Mixlr, no service order yet
+        await attendance.recordYouTube(1, [later(120)], at("16:30"));
+        await attendance.recordYouTube(1, [], at("16:50"));
+        const { bot, calls } = fakeBot();
+        const all = await attendance.listServices(1);
+        const yt = all.find((e) => e.service.platform === "youtube")!.service.id;
+        const mx = all.find((e) => e.service.platform === "mixlr")!.service.id;
+        await delivery.sendReportNow(1, "CLC Ilorin", "-100", yt, at("16:50"), bot);
+        await telegramDb.markEdited(yt, "x");
+        const setlists = await import("../src/db/setlists");
+        const order = await setlists.createSetlist(1, "Midweek 11 Nov");
+        await attendance.linkSetlist(1, yt, order.id);
+        await attendance.linkSetlist(1, mx, order.id);
+        const [out] = await delivery.deliverReports(at("17:00"), bot);
+        expect(out.posted).toEqual([]);
+        expect(calls.map((c) => c.kind)).toEqual(["send", "edit"]);
+        expect(calls[1].html).toContain("Mixlr and YouTube attendance");
+        expect(calls[1].html).toContain("MIXLR ALL STATS");
+      });
+
+      it("posts a group once, on the lead, and leaves the non-lead alone", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await service();
+        await attendance.recordYouTube(1, [later(120)], at("16:30"));
+        await attendance.recordYouTube(1, [], at("16:40"));
+        const { bot, calls } = fakeBot();
+        const [out] = await delivery.deliverReports(at("16:45"), bot);
+        const lead = (await attendance.listServices(1)).find((e) => e.service.platform === "mixlr")!.service.id;
+        expect(out.posted).toEqual([lead]);
+        await delivery.deliverReports(at("16:50"), bot);
+        expect(calls).toHaveLength(1);
+      });
+
+      it("posts a group once when the lead has no readings but the partner has", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await attendance.recordYouTube(1, [video(null as unknown as number)], at("16:25"));
+        await service();
+        await attendance.recordYouTube(1, [], at("16:45"));
+        const { bot, calls } = fakeBot();
+        const all = await attendance.listServices(1);
+        expect(all.find((e) => e.service.platform === "youtube")!.readings).toHaveLength(0);
+        const [out] = await delivery.deliverReports(at("16:50"), bot);
+        expect(out.posted).toHaveLength(1);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].html).toContain("MIXLR ALL STATS");
+      });
+
+      it("posts a half-hour update on the lead when only the partner is live", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await service();
+        for (let m = 30; m <= 65; m += 5) {
+          await attendance.recordYouTube(1, [later(100 + m)], at(`${String(16 + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`));
+        }
+        const { bot, calls } = fakeBot();
+        const lead = (await attendance.listServices(1)).find((e) => e.service.platform === "mixlr")!.service.id;
+        const [first] = await delivery.deliverReports(at("17:05"), bot);
+        const [again] = await delivery.deliverReports(at("17:05"), bot);
+        expect(first.updates).toEqual([lead]);
+        expect(again.updates).toEqual([]);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].html).toContain("Mixlr Stats");
+        expect(calls[0].html).toContain("YouTube Stats");
+      });
+    });
+
+    it("labels a YouTube-only group as YouTube attendance", async () => {
+      await connect(at("12:00"));
+      await attendance.recordYouTube(1, [video(120)], at("16:25"));
+      await attendance.recordYouTube(1, [video(130)], at("16:35"));
+      await attendance.recordYouTube(1, [], at("16:40"));
+      const { bot, calls } = fakeBot();
+      await delivery.deliverReports(at("16:40"), bot);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].html).toContain("· YouTube attendance</b>");
+    });
+
+    describe("the engagement report", () => {
+      const refreshed = async () => ({ kind: "ok" as const, value: [{ ...video(0, { live: false }), views: 500, likes: 20 }] });
+
+      async function ended() {
+        await attendance.recordYouTube(1, [video(120)], at("16:25"));
+        await attendance.recordYouTube(1, [], at("16:40"));
+        return (await attendance.listServices(1))[0].service.id;
+      }
+
+      it("is not sent without watch time, and not for a Mixlr service", async () => {
+        const id = await ended();
+        const { bot, calls } = fakeBot();
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", id, at("17:00"), bot, refreshed)).toBe("incomplete");
+        expect(calls).toHaveLength(0);
+        await service();
+        const mixlrId = (await attendance.listServices(1)).find((s) => s.service.platform === "mixlr")!.service.id;
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", mixlrId, at("17:00"), bot, refreshed)).toBe("not-youtube");
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", 9999, at("17:00"), bot, refreshed)).toBe("gone");
+      });
+
+      it("takes the preacher from the group, so one typed on the Mixlr service counts", async () => {
+        await sameSetlist();
+        await service();
+        const id = await ended();
+        const mixlrId = (await attendance.listServices(1)).find((s) => s.service.platform === "mixlr")!.service.id;
+        await attendance.saveTyped(1, mixlrId, { preacher: "Pastor Ade" });
+        await attendance.saveTyped(1, id, { watchHours: 2.5, newSubscribers: 3 });
+        const { bot, calls } = fakeBot();
+        await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", id, at("17:00"), bot, refreshed);
+        expect(calls[0].html).toContain("Preacher: Pastor Ade");
+      });
+
+      it("sends the report with the refreshed views, and keeps stored ones when the refresh fails", async () => {
+        const id = await ended();
+        await attendance.saveTyped(1, id, { watchHours: 2.5, newSubscribers: 3 });
+        const { bot, calls } = fakeBot();
+        const failing = async () => ({ kind: "unreachable" as const, reason: "down" });
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", id, at("17:00"), bot, failing)).toMatchObject({ ok: true });
+        expect(calls[0].html).toContain("Views - 10");
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", "CLC Lagos", "-100", id, at("17:00"), bot, refreshed)).toMatchObject({ ok: true });
+        expect(calls[1].html).toMatch(/<pre>Good evening, Sirs and Mas\n\nCLC Lagos YouTube Live Stream Engagement Statistics/);
+        expect(calls[1].html).toContain("Views - 500");
+        expect(calls[1].html).toContain("Watch Time - 2.5 hours");
+        expect(calls[1].html).toContain("YouTube engagement</b>");
+      });
+    });
+  });
 });
 
 describe("connecting a chat", () => {

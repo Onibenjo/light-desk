@@ -3,13 +3,14 @@
  * the shapes, the code that builds them, and the guards that check them on
  * arrival, so the two sides cannot drift apart.
  */
-import type { ServiceRecord, ServiceWithReadings } from "@/db/attendance";
+import type { Platform, ServiceRecord, ServiceWithReadings, YouTubeFigures } from "@/db/attendance";
 import { halfHourMarks, summarise, type Mark, type Reading, type Summary } from "./attendance";
 
 /** One row of the list at /attendance. */
 export interface ServiceSummary {
   id: number;
   title: string;
+  platform: Platform;
   startedAt: number;
   endedAt: number | null;
   /** How many readings were taken. */
@@ -31,6 +32,20 @@ export interface AttendanceList {
   admin: boolean;
   services: ServiceSummary[];
   telegram: TelegramStatus;
+  /** The branch's YouTube channel and whether recording from it is working. */
+  youtube: YouTubeStatus;
+  /** The name that heads the engagement report; null means the branch's name. */
+  reportHeading: string | null;
+}
+
+export interface YouTubeStatus {
+  /** False when the server has no YOUTUBE_API_KEY: the feature is off. */
+  configured: boolean;
+  channel: { id: string; title: string } | null;
+  /** Why the last look failed, until one works. */
+  error: string | null;
+  /** When the daily allowance is used up, the time counts resume. */
+  quotaUntil: number | null;
 }
 
 /** Where the branch's reports are posted on Telegram, as the attendance page shows it. */
@@ -54,6 +69,13 @@ export interface ServiceDetail {
   readings: Reading[];
   marks: Mark[];
   summary: Summary;
+  /** What YouTube reported and what was typed; null for a Mixlr service. */
+  figures: YouTubeFigures | null;
+  /** The rest of the group: the same occasion on the other platform. */
+  partners: { service: ServiceRecord; readings: Reading[]; marks: Mark[]; summary: Summary; figures: YouTubeFigures | null }[];
+  reportHeading: string | null;
+  /** The zone the Telegram reports are written in, which the copied engagement report uses too. */
+  reportTimeZone: string;
   /** The service order used, with its items' titles in order. */
   setlist: { id: number; name: string; items: { kind: string; title: string }[] } | null;
   /** Every service order of the branch, to choose from. */
@@ -74,6 +96,7 @@ export function toSummary(entry: ServiceWithReadings, setlistName: string | null
   return {
     id: service.id,
     title: service.title,
+    platform: service.platform,
     startedAt: service.startedAt,
     endedAt: service.endedAt,
     readings: readings.length,

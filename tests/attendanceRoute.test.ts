@@ -89,7 +89,7 @@ describe("GET /api/attendance", () => {
     expect(body).toMatchObject({ branch: "CLC Ilorin", channel: null, admin: false });
     // Half-hour readings: 17:00 = 37, 17:30 = 43, 18:00 = 49, 18:30 = 55.
     expect(body.services).toEqual([
-      { id, title: "Midweek Service", startedAt: at("16:24"), endedAt: at("18:35"), readings: 27, average: 46, basis: "half-hour", peak: 56, latest: { at: at("18:35"), listeners: 56 }, setlistName: "Midweek 11 Nov" },
+      { id, title: "Midweek Service", platform: "mixlr", startedAt: at("16:24"), endedAt: at("18:35"), readings: 27, average: 46, basis: "half-hour", peak: 56, latest: { at: at("18:35"), listeners: 56 }, setlistName: "Midweek 11 Nov" },
     ]);
   });
 

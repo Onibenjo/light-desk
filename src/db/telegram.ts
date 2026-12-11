@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { db } from "./index";
 import { branches, services } from "./schema";
 import type { CodeFromChat } from "@/lib/telegram";
@@ -175,4 +175,15 @@ export async function markPosted(serviceId: number, chatId: string, messageId: n
 
 export async function markEdited(serviceId: number, text: string): Promise<void> {
   await db.update(services).set({ telegramText: text }).where(eq(services.id, serviceId));
+}
+
+/** Those of these services whose report is out, with the message it went out as. */
+export async function postedAmong(ids: number[]): Promise<{ id: number; chatId: string; messageId: number; text: string | null }[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
+    .select({ id: services.id, chatId: services.telegramChatId, messageId: services.telegramMessageId, text: services.telegramText })
+    .from(services)
+    .where(and(inArray(services.id, ids), isNotNull(services.telegramMessageId)))
+    .orderBy(asc(services.startedAt), asc(services.id));
+  return rows.flatMap((r) => (r.chatId && r.messageId !== null ? [{ id: r.id, chatId: r.chatId, messageId: r.messageId, text: r.text }] : []));
 }

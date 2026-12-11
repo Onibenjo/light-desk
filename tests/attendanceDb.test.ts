@@ -315,3 +315,19 @@ describe("untilNextPoll", () => {
     expect(poll.untilNextPoll(at("18:04") + 59_999)).toBe(251);
   });
 });
+
+describe("Mixlr and YouTube stay apart", () => {
+  const video = { id: "vid1", title: "Midweek Service", live: true, startedAt: at("16:24"), viewers: 120, views: 10, likes: 1 };
+
+  it("a Mixlr round off air leaves a live YouTube service open", async () => {
+    const [{ serviceId }] = await attendance.recordYouTube(1, [video], at("16:25"));
+    await attendance.recordSnapshot(1, OFF, at("16:30"));
+    expect((await attendance.findService(1, serviceId))?.service.endedAt).toBeNull();
+  });
+
+  it("a YouTube round with nothing live leaves a live Mixlr service open", async () => {
+    const { serviceId } = (await attendance.recordSnapshot(1, live(37), at("16:25"))) as { serviceId: number };
+    await attendance.recordYouTube(1, [], at("16:30"));
+    expect((await attendance.findService(1, serviceId))?.service.endedAt).toBeNull();
+  });
+});

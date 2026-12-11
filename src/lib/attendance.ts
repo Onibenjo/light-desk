@@ -110,7 +110,7 @@ export function summarise(readings: Reading[], marks: Mark[]): Summary {
 }
 
 /** The wall-clock parts of an instant: in the reader's own time zone, or in `timeZone` (the server writing a Telegram report). */
-function wall(ms: number, timeZone?: string): { year: number; month: number; day: number; weekday: number; hours: number; minutes: number } {
+export function wall(ms: number, timeZone?: string): { year: number; month: number; day: number; weekday: number; hours: number; minutes: number } {
   const d = new Date(ms);
   if (!timeZone) return { year: d.getFullYear(), month: d.getMonth(), day: d.getDate(), weekday: d.getDay(), hours: d.getHours(), minutes: d.getMinutes() };
   const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(d);
@@ -158,13 +158,13 @@ export interface ReportInput {
 }
 
 /** "8:00 AM", the way the team writes times in its reports. */
-function reportClock(ms: number, timeZone?: string): string {
+export function reportClock(ms: number, timeZone?: string): string {
   const { hours: h, minutes } = wall(ms, timeZone);
   return `${h % 12 === 0 ? 12 : h % 12}:${String(minutes).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
 /** "8:00 AM - 8:30 AM = 31": the half hour that ends at the mark, and its reading. */
-function halfHourLine(m: Mark & { listeners: number }, timeZone?: string): string {
+export function halfHourLine(m: Mark & { listeners: number }, timeZone?: string): string {
   return `${reportClock(m.at - HALF_HOUR, timeZone)} - ${reportClock(m.at, timeZone)} = ${m.listeners}`;
 }
 
@@ -188,16 +188,27 @@ export function attendanceReport({ title, branch, startedAt, marks, summary, tim
     const latest = marked[marked.length - 1];
     return [title, day, "Mixlr Stats", latest ? halfHourLine(latest, timeZone) : "No readings yet."].join("\n");
   }
-  if (summary.average === null) return [title, day, "", "No readings were taken."].join("\n");
-  const lines = [title, day, ""];
+  const block = statsBlock("MIXLR", marks, summary, timeZone);
+  if (block === null) return [title, day, "", "No readings were taken."].join("\n");
+  return [title, day, "", ...block].join("\n");
+}
+
+/**
+ * One platform's ALL / AVERAGE / HIGHEST section, headed `<label> ALL STATS`,
+ * as lines. Null when the platform has no readings.
+ */
+export function statsBlock(label: string, marks: Mark[], summary: Summary, timeZone?: string): string[] | null {
+  if (summary.average === null) return null;
+  const marked = marks.filter((m): m is Mark & { listeners: number } => m.listeners !== null);
+  const lines: string[] = [];
   if (marked.length > 0) {
     let highest = marked[0];
     for (const m of marked) if (m.listeners > highest.listeners) highest = m;
-    lines.push("MIXLR ALL STATS", marked.map((m) => m.listeners).join(", "), "", "AVERAGE STATS", String(summary.average), "", "HIGHEST STATS", halfHourLine(highest, timeZone));
+    lines.push(`${label} ALL STATS`, marked.map((m) => m.listeners).join(", "), "", "AVERAGE STATS", String(summary.average), "", "HIGHEST STATS", halfHourLine(highest, timeZone));
   } else {
     // Too short for a half hour: the average is of every reading, and the highest is the peak reading.
-    lines.push("MIXLR ALL STATS", "(no full half hour)", "", "AVERAGE STATS", String(summary.average));
+    lines.push(`${label} ALL STATS`, "(no full half hour)", "", "AVERAGE STATS", String(summary.average));
     if (summary.peak) lines.push("", "HIGHEST STATS", `${reportClock(summary.peak.at, timeZone)} = ${summary.peak.listeners}`);
   }
-  return lines.join("\n");
+  return lines;
 }

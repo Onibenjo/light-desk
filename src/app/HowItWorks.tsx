@@ -67,8 +67,8 @@ export default function HowItWorks({
 
       <ol className="grid gap-2 p-5 sm:grid-cols-3">
         <Step n={1}>
-          Type a reference the way you&rsquo;d say it — <span className="whitespace-nowrap font-mono text-[13px] text-ink-100">rom 8 28</span>, <span className="whitespace-nowrap font-mono text-[13px] text-ink-100">ps 23</span>, or
-          describe the verse.
+          Type a reference the way you&rsquo;d say it — <span className="whitespace-nowrap font-mono text-[13px] text-ink-100">rom 8 28</span>, <span className="whitespace-nowrap font-mono text-[13px] text-ink-100">ps 23</span>, a Greek or Hebrew word like{" "}
+          <span className="whitespace-nowrap font-mono text-[13px] text-ink-100">agape</span>, or describe the verse.
         </Step>
         <Step n={2}>
           {keyboard ? (
@@ -78,7 +78,7 @@ export default function HowItWorks({
           ) : (
             "Choose Go"
           )}{" "}
-          — the verse is copied, formatted the way the chat posts it.
+          — the verse or word is copied, formatted the way the chat posts it.
         </Step>
         <Step n={3}>
           Paste in Mixlr

@@ -18,8 +18,8 @@ export type WhatsNewNote = {
 };
 
 export const WHATS_NEW: WhatsNewNote = {
-  id: "service-order-2026-09",
-  text: "New: the service order — set up a service ahead, and its songs and messages wait at the top of Songs and Engagement.",
-  href: "/setlists",
-  linkLabel: "Service orders",
+  id: "youtube-attendance-2026-12",
+  text: "New: Attendance now counts the people watching on YouTube as well as Mixlr, and can write the YouTube engagement report for you.",
+  href: "/attendance",
+  linkLabel: "Open Attendance",
 };

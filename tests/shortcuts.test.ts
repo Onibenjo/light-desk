@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { matchesChord, formatChord, filterActions, isTypingTarget, opensGuide, type Action } from "../src/lib/shortcuts";
+import { matchesChord, formatChord, filterActions, isTypingTarget, opensGuide, runAction, type Action } from "../src/lib/shortcuts";
 
 const press = (key: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }> = {}) => ({
   key,
@@ -132,5 +132,18 @@ describe("opensGuide", () => {
     expect(opensGuide(press("/"), { tagName: "INPUT", value: "" })).toBe(false);
     expect(opensGuide(press("?", { metaKey: true }), { tagName: "INPUT", value: "" })).toBe(false);
     expect(opensGuide(press("?", { altKey: true }), null)).toBe(false);
+  });
+});
+
+describe("runAction", () => {
+  it("runs an action", () => {
+    let ran = 0;
+    expect(runAction({ id: "a", title: "A", run: () => ran++ })).toBe(true);
+    expect(ran).toBe(1);
+  });
+  it("does not run a disabled one", () => {
+    let ran = 0;
+    expect(runAction({ id: "a", title: "A", disabled: true, run: () => ran++ })).toBe(false);
+    expect(ran).toBe(0);
   });
 });

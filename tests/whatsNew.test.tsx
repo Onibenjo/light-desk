@@ -17,9 +17,10 @@ describe("the current what's-new note", () => {
     expect(WHATS_NEW.id.length).toBeGreaterThan(0);
   });
 
-  it("names the service order in the operator's terms, not the code's", () => {
-    expect(WHATS_NEW.text).toContain("service order");
-    expect(WHATS_NEW.text).not.toContain("setlist");
+  it("names the feature in the operator's terms, not the code's", () => {
+    expect(WHATS_NEW.id).toBe("youtube-attendance-2026-12");
+    expect(WHATS_NEW.text).toContain("watching on YouTube");
+    expect(WHATS_NEW.text).not.toMatch(/API|quota/i);
   });
 
   it("follows the voice guide: sentence case content, no exclamation marks, no device-specific verbs", () => {
@@ -29,8 +30,8 @@ describe("the current what's-new note", () => {
     expect(WHATS_NEW.text.toLowerCase()).not.toContain("oops");
   });
 
-  it("links to the service orders page, with a label", () => {
-    expect(WHATS_NEW.href).toBe("/setlists");
-    expect(WHATS_NEW.linkLabel).toBeTruthy();
+  it("links to the Attendance page", () => {
+    expect(WHATS_NEW.href).toBe("/attendance");
+    expect(WHATS_NEW.linkLabel).toBe("Open Attendance");
   });
 });

@@ -26,6 +26,10 @@ The words the interface uses, so every screen says the same thing the same way. 
 | copy | what the app does: puts text on the clipboard | send (the app does not send anything) |
 | paste in Mixlr | what the operator does next | post it, send it |
 | verse, passage, chapter | Bible text; a passage is a range | |
+| word | a Greek or Hebrew word that was looked up | term |
+| word for word | the English beside each word in Words in this verse: one English word or phrase for one Greek or Hebrew word, so it may differ from the translation on screen | interlinear, concordance, lexicon |
+| meaning | a word's short definition, shown in the candidate list and in Words in this verse | definition, gloss |
+| entry | the whole of Strong's text for a word (derivation, definition, KJV usage and any note), copied as the last line of its post. "meaning" stays the short definition shown in lists | article |
 | song | a songbook entry | track, hymn |
 | section | one numbered part of a song, copied as one Mixlr post | verse (ambiguous with Bible verses), slide |
 | message | one entry in the engagement library | announcement (that is one section of the library) |
@@ -44,15 +48,18 @@ The words the interface uses, so every screen says the same thing the same way. 
 | branch | one church location using the desk, with its own PINs, service orders and log. The name shown is the branch's own, e.g. CLC Ilorin | church (ambiguous with the denomination), site, campus, tenant |
 | Branch settings | the page at /branch where a branch sets its own values (emails, accounts, service times) for `{key}` tokens in shared messages | profile, config |
 | All branches / `<name>` only | who can use a library message: every branch (shared; any branch admin may edit it), or only the named branch | public, private, global, local |
-| attendance | the record of how many people listened on Mixlr at each service; the page at /attendance | analytics, stats, metrics |
-| service | one broadcast on the branch's Mixlr channel, as attendance records it. Named by its Mixlr title | event, stream, broadcast (in the UI), session |
+| attendance | the record of how many people listened on Mixlr or watched on YouTube at each service; the page at /attendance | analytics, stats, metrics |
+| service | one broadcast on the branch's Mixlr or YouTube channel, as attendance records it. Named by its Mixlr or YouTube title; tagged `Mixlr` or `YouTube` | event, stream, broadcast (in the UI), session |
 | listeners, listening | the people Mixlr counts on the channel at one moment | users, viewers, online, audience |
 | reading | one listener count at one time. "Half-hour reading" for the ones the report uses | sample, data point, poll, log entry |
 | average, peak | the mean of a service's half-hour readings; the highest of all its readings | mean, max, high |
 | on air, live | the channel is broadcasting now. "On air now" labels the service being recorded; "live" describes the channel, as Mixlr does | streaming, online |
 | Mixlr channel | where a branch broadcasts, written as its address: clc-ilorin.mixlr.com | stream, account, page, slug |
 | report | the attendance text copied for WhatsApp | summary, export |
+| engagement report | the YouTube figures (views, watch time, subscribers, likes) copied for WhatsApp or sent to Telegram, headed with the branch's report name | analytics, stats report |
 | network PIN | the PIN that opens /branches to add or rename a branch and change its PINs | super admin PIN, master PIN |
+
+The interface never says "concordance" or "lexicon". "Strong's" appears only as the name of the source.
 
 "Post" may appear once as an explanation of what a part is ("each part is one post in the Mixlr chat"). Everywhere else the noun is "part".
 
@@ -79,6 +86,13 @@ The code does not follow this sheet. Identifiers, files, routes and API paths st
 | Pasted setlist with no songs | Couldn't find any songs |
 | Pasted order that will overwrite one | This will replace the existing order |
 | Songs left out of a saved order | Not in song bank yet |
+| Copying only the first three lines of a word's post (without the entry) | Copy word only |
+| Sending a typed word to the verse lookup instead | Search verses for “…” instead (the word in the quotes) |
+| Panel listing the Greek or Hebrew words behind the verse on screen | Words in this verse |
+| Showing the next nine words in that panel | Next nine |
+| Stepping that panel to the verse before or after | Previous verse, Next verse (beside ← and →); the result card's own Next verse (beside +), which copies the next verse, is off while the panel is open |
+| The line under the panel's words | English here is word for word, so it may differ from your translation. |
+| Words in this verse for a reference that does not exist | That verse isn't in the Bible — check the reference |
 | Examples under the verse box before a lookup | Try (they fill the box; they never look up or copy) |
 
 ## States
