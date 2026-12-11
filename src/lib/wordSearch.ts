@@ -6,19 +6,24 @@
 // or not. Pure and browser-safe: it runs on every lookup over all the words.
 
 import type { Word } from "./wordTypes";
+import { kjvForms, type EnglishIndex } from "./englishWords";
 
-export type WordRank = "exact" | "prefix" | "close";
-export type WordMatch = { word: Word; rank: WordRank };
+/** "english": found through the English the word stands for, not its spelling. */
+export type WordRank = "english" | "exact" | "prefix" | "close";
+export type EnglishHit = { word: string; count: number };
+export type WordMatch = { word: Word; rank: WordRank; english?: EnglishHit };
 
 export const WORD_LIMIT = 9;
 
-const RANKS: Record<WordRank, number> = { exact: 0, prefix: 1, close: 2 };
+const RANKS: Record<WordRank, number> = { english: 0, exact: 1, prefix: 2, close: 3 };
 const MIN_PREFIX = 3;
 const NON_LATIN = /[\p{Script=Greek}\p{Script=Hebrew}]/u;
 
 type Key = { text: string; word: Word };
 type Keys = { sound: Key[]; script: Key[] };
-export type WordIndex = { keys: Keys; byId: Map<string, Word>; pinned: Map<string, Word> };
+/** English word → the words it stands for, most-used first, each with its count. */
+type English = Map<string, { word: Word; count: number }[]>;
+export type WordIndex = { keys: Keys; byId: Map<string, Word>; pinned: Map<string, Word>; english: English };
 
 const stripMarks = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
 
@@ -38,7 +43,7 @@ export function normalizeWord(s: string): string {
 
 const scriptKey = (s: string) => stripMarks(s.toLowerCase()).replace(/[^\p{L}]/gu, "");
 
-export function buildWordIndex(words: Word[], aliases: Record<string, string>): WordIndex {
+export function buildWordIndex(words: Word[], aliases: Record<string, string>, englishIndex: EnglishIndex = {}): WordIndex {
   const byId = new Map(words.map((w) => [w.id, w]));
   const sound: Key[] = [];
   const script: Key[] = [];
@@ -63,7 +68,15 @@ export function buildWordIndex(words: Word[], aliases: Record<string, string>): 
       pinned.set(text, word);
     }
   }
-  return { keys: { sound, script }, byId, pinned };
+  const english: English = new Map();
+  for (const [text, pairs] of Object.entries(englishIndex)) {
+    const found = pairs.flatMap(([id, count]) => {
+      const word = byId.get(id);
+      return word ? [{ word, count }] : [];
+    });
+    if (found.length) english.set(text, found);
+  }
+  return { keys: { sound, script }, byId, pinned, english };
 }
 
 export function wordById(index: WordIndex, id: string): Word | null {
@@ -112,6 +125,17 @@ function rankOf(input: string, key: string): WordRank | null {
   return within(input, key, input.length <= 5 ? 1 : 2) ? "close" : null;
 }
 
+/** The English key typed, or the KJV form it folds to, with the words it stands for. */
+function englishOf(index: WordIndex, input: string): { word: string; found: { word: Word; count: number }[] } | null {
+  if (!index.english.size) return null;
+  const typed = input.toLowerCase().replace(/[^a-z]/g, "");
+  for (const word of [typed, ...kjvForms(typed)]) {
+    const found = index.english.get(word);
+    if (found) return { word, found };
+  }
+  return null;
+}
+
 export function searchWords(
   index: WordIndex,
   input: string,
@@ -130,19 +154,27 @@ export function searchWords(
     if (!have || RANKS[rank] < RANKS[have]) best.set(key.word, rank);
   }
 
-  const matches = [...best].map(([word, rank]) => ({ word, rank }));
+  const matches: WordMatch[] = [...best].map(([word, rank]) => ({ word, rank }));
   matches.sort(
     (a, b) =>
       RANKS[a.rank] - RANKS[b.rank] ||
       b.word.count - a.word.count ||
       (a.word.id < b.word.id ? -1 : a.word.id > b.word.id ? 1 : 0),
   );
+  // The words the English stands for go ahead of the spelling matches.
+  const english = inScript ? null : englishOf(index, input);
+  if (english) {
+    const hits = english.found.map(({ word, count }) => ({ word, rank: "english" as const, english: { word: english.word, count } }));
+    const listed = new Set(hits.map((h) => h.word));
+    matches.splice(0, matches.length, ...hits, ...matches.filter((m) => !listed.has(m.word)));
+  }
   // An alias pins the word people mean when several share the spelling.
   const pin = inScript ? undefined : index.pinned.get(query);
   if (pin) {
     const at = matches.findIndex((m) => m.word === pin);
-    matches.unshift({ word: pin, rank: "exact" });
-    if (at >= 0) matches.splice(at + 1, 1);
+    const hit = at >= 0 ? matches[at].english : undefined;
+    if (at >= 0) matches.splice(at, 1);
+    matches.unshift(hit ? { word: pin, rank: "exact", english: hit } : { word: pin, rank: "exact" });
     return { matches: matches.slice(0, limit), exact: pin };
   }
   // A typed spelling copies only through an alias: a lone exact spelling can
