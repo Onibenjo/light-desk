@@ -1,14 +1,14 @@
 import type { Word, WordLang } from "./wordTypes";
 import type { VerseWord } from "./verseWords";
 
-/** The three parts of Strong's entry as readable text: cross-references as "G1380" / "H7306",
+/** The parts of Strong's entry as readable text (`after`: what the source prints after the usage, "Compare G5368."): cross-references as "G1380" / "H7306",
  *  Greek words in Greek, no markup, no editing notes. Whitespace may still be ragged. */
-export type EntryParts = { derivation: string; definition: string; usage: string };
+export type EntryParts = { derivation: string; definition: string; usage: string; after?: string };
 
 /** `derivation` is the source's derivation element (Greek strongs_derivation,
  *  Hebrew source): never shown in `meaning`, only read to tell where the definition starts.
  *  `pron` is Strong's pronunciation ("" when the source has none). `entry` carries the
- *  same three parts for the whole entry, which `meaning` is cut from. */
+ *  the whole of Strong's text in parts, which `meaning` is cut from. */
 export type RawEntry = {
   id: string; lang: WordLang; script: string; translit: string; meaning: string; kjv: string;
   derivation?: string; pron?: string; entry?: EntryParts;
@@ -94,7 +94,7 @@ export function cleanMeaning(meaning: string, derivation = ""): string {
  * Only joins: the parts' words are the source's, whitespace collapsed, a ":--" in front of
  * the usage dropped and the first letter capitalised.
  */
-export function composeEntry(parts: { derivation: string; definition: string; usage: string }): string {
+export function composeEntry(parts: { derivation: string; definition: string; usage: string; after?: string }): string {
   // A few Hebrew derivations open with a stray "; " or "' " where the source dropped the word before it.
   const derivation = tidy(parts.derivation).replace(/^[;,.:']+\s*/, "");
   const definition = tidy(parts.definition);
@@ -107,6 +107,8 @@ export function composeEntry(parts: { derivation: string; definition: string; us
   if (!head) text = usage;
   else if (!usage) text = head;
   else text = `${head.replace(/[:;,]$/, "")}: - ${usage}`;
+  const after = tidy(parts.after ?? "");
+  if (after) text = text ? `${text} ${after}` : after;
   return text.replace(/^[a-z]/, (c) => c.toUpperCase());
 }
 

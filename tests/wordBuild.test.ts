@@ -196,4 +196,8 @@ describe("composeEntry", () => {
     expect(composeEntry({ derivation: "(Aramaic) corresponding to H1;", definition: "", usage: "father." })).toBe("(Aramaic) corresponding to H1: - father.");
     expect(composeEntry({ derivation: "ἀγάπη;", definition: "x", usage: "" })).toBe("ἀγάπη; x");
   });
+  it("joins what follows the usage after it with a single space", () => {
+    expect(composeEntry({ derivation: "from G1;", definition: "love", usage: ":--love.", after: " Compare G2." })).toBe("From G1; love: - love. Compare G2.");
+    expect(composeEntry({ derivation: "", definition: "", usage: "", after: "See G2." })).toBe("See G2.");
+  });
 });

@@ -519,7 +519,7 @@ export default function Desk() {
     [result, lookup, refocus],
   );
 
-  /** Copies one part of a word's post and says so; `only` copies just its two header lines. */
+  /** Copies one part of a word's post and says so; `only` copies just its header lines (script and number, transliteration, pronunciation). */
   async function copyWord(word: Word, how: { part: number } | { only: true }, from?: VerseFrom) {
     const reference = from ? referenceOf(from) : undefined;
     const label = wordLabel(word);

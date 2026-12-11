@@ -96,8 +96,12 @@ From the base of G1380; glory (as very apparent), in a wide application (literal
 - Line 2: the transliteration (`translit`).
 - Line 3: Strong's pronunciation (`pron`); left out, with no blank line, when
   the source has none.
-- Line 4: Strong's whole entry (`entry`): derivation, definition, then
-  `: - ` and the KJV usage, from the same sources as before. Cross-references
+- Line 4: Strong's whole entry (`entry`): everything Strong's printed for the
+  word after its headword, in the source's order: an alternate form, the
+  derivation, the definition, `: - ` and the KJV usage (each `:--` in the
+  source is such a seam), then what follows the usage ("Compare G5368.", a
+  note, a usage that runs on), joined with single spaces. The build proves
+  it: the letters and digits of every entry equal those of its source. Cross-references
   are written with their letter (`G1380`, `H7306`); Greek words inside the text
   stay in Greek; the source's own `×` and `+` markers stay. The only edits are
   joining the parts, dropping editing notes, a stray brace or leading
@@ -235,7 +239,7 @@ type Word = {
   meaning: string;   // Strong's definition, verbatim; the list and Words in this verse show it
   kjv: string;       // "love, charity"
   pron: string;      // Strong's pronunciation, "ag-ah'-pay"; "" when the source has none
-  entry: string;     // Strong's whole entry: derivation, definition, ": - " and the KJV usage
+  entry: string;     // everything Strong's printed for the word, as one line (derivation, definition, ": - ", usage, notes)
   count: number;     // occurrences in the Bible, for ranking
 };
 ```
@@ -289,7 +293,7 @@ Added to `docs/ui-copy.md`:
 
 - **word**: a Greek or Hebrew word that was looked up.
 - **meaning**: its short Strong's definition, shown in the candidate list.
-- **entry**: Strong's whole text for it, copied as the last line of the post.
+- **entry**: the whole of Strong's text for a word, copied as the last line of the post.
 - **Words in this verse**: the panel.
 
 The interface never says "concordance" or "lexicon". "Strong's" appears only
@@ -329,12 +333,36 @@ ever acts, for the reason above.
 
 ## Open risks
 
-- **Mixlr and the scripts.** Posting the script and the transliteration on one
-  line was chosen without a paste test. Hebrew is right to left with vowel
-  points and may reorder the line in the chat. Before the first service, paste
-  `agapē (ἀγάπη) - love · ruach (רוּחַ) - spirit, wind, breath` into Mixlr and
-  look at it on a phone and a laptop. If it breaks, line 1 becomes two lines,
-  transliteration then script, which is a change to `formatWord` only.
+- **Mixlr and the scripts.** Line 1 of a Hebrew word begins with right-to-left
+  script followed by the number (`רוּחַ H7307`), and the entry itself puts
+  Hebrew before a bracketed Bible reference in 102 entries (counted as a Hebrew
+  word, an optional `;` or `,`, then `(Book 1:2`; for example H2043 and
+  H1721: `Or הָרָרִי; (2 Samuel 23:11), ...`). A chat may display these out of
+  order. Nothing has been done about it and no invisible direction characters
+  are added: the post is as Strong's wrote it. Before the first service, paste
+  the two posts below (generated from `src/data/words.json`) into Mixlr and
+  look at them on a phone and a laptop. Only if they break is there anything
+  to change (for example the order of line 1), and that is a change to
+  `wordHeader` only, decided after the test is run.
+
+H7307:
+
+```
+רוּחַ H7307
+ruach
+roo'-akh
+From H7306; wind; by resemblance breath, i.e. a sensible (or even violent) exhalation; figuratively, life, anger, unsubstantiality; by extension, a region of the sky; by resemblance spirit, but only of a rational being (including its expression and functions): - air, anger, blast, breath, × cool, courage, mind, × quarter, × side, spirit(-ual), tempest, × vain, (whirl-) wind(-y).
+```
+
+H2043:
+
+```
+הֲרָרִי H2043
+harari
+hah-raw-ree'
+Or הָרָרִי; (2 Samuel 23:11), or הָארָרִי; (2 Samuel 23:34, last clause), apparently from H2042; a mountaineer: - Hararite.
+```
+
 - **By-ear misses.** The log will show how often a typed word finds nothing.
   The alias file is the first answer; AI help with spelling is a later
   decision, not part of this design.

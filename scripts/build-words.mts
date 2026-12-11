@@ -16,7 +16,7 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { buildWords, cleanMeaning, subscriptionStart, tidy, uniqueWords, verseWordOf, type RawEntry } from "../src/lib/wordBuild.ts";
+import { buildWords, cleanMeaning, subscriptionStart, tidy, uniqueWords, verseWordOf, type EntryParts, type RawEntry } from "../src/lib/wordBuild.ts";
 import { BOOKS } from "../src/lib/books.ts";
 import type { VerseWord, VerseWords } from "../src/lib/verseWords.ts";
 
@@ -104,10 +104,35 @@ function greekText(inner: string, letters = false): string {
     inner
       .replace(/<strongsref\b[^>]*>/g, (t) => (letters ? (attr(t, "language") === "HEBREW" ? "H" : "G") : "") + num(attr(t, "strongs")))
       .replace(/<greek\b[^>]*>/g, (t) => attr(t, "unicode"))
-      .replace(/<pronunciation\b[^>]*>/g, (t) => attr(t, "strongs"))
+      .replace(/<pronunciation\b[^>]*>/g, (t) => (letters ? "" : attr(t, "strongs")))
       .replace(/<[^>]+>/g, ""),
   );
 }
+// What Strong's wrote for a word, in the source's order, as the entry's parts. `rest` is the entry's
+// content after its headword (Greek: after the first <pronunciation/>; Hebrew: after the headword <w>).
+// Text before the first of the three elements (an alternate form) goes in front of the derivation;
+// text after the last (a "Compare ..." or "See ...", a usage that runs on) goes in `after`.
+const ELEMENT = (tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`);
+function splitEntry(rest: string, tags: [string, string, string]) {
+  const found = tags.map((tag) => {
+    const m = ELEMENT(tag).exec(rest);
+    return m ? { inner: m[1], start: m.index, end: m.index + m[0].length } : null;
+  });
+  const present = found.filter((f) => f !== null);
+  const first = present.length ? Math.min(...present.map((f) => f.start)) : rest.length;
+  const last = present.length ? Math.max(...present.map((f) => f.end)) : rest.length;
+  return { pre: rest.slice(0, first), derivation: found[0]?.inner ?? "", definition: found[1]?.inner ?? "", usage: found[2]?.inner ?? "", after: rest.slice(last) };
+}
+/** The entry's content as the source has it: from after the headword to the end of the entry. */
+const entryBody = (chunk: string) => chunk.slice(0, Math.max(0, chunk.indexOf("</entry>")) || chunk.length);
+
+// Element names treated as editing notes, and left out of the entry and of the proof (Hebrew; the Greek source has none).
+const EDITING_NOTES = ["note"];
+const dropNotes = (s: string) => EDITING_NOTES.reduce((t, n) => t.replace(new RegExp(`<${n}>[\\s\\S]*?</${n}>`, "g"), ""), s);
+
+// For each word, its source content, so the build can prove the entry against it.
+const sourceContent = new Map<string, { content: string; greek: boolean }>();
+
 function readGreek(): RawEntry[] {
   const out: RawEntry[] = [];
   for (const chunk of read("strongsgreek.xml").split(/<entry strongs="/).slice(1)) {
@@ -122,12 +147,24 @@ function readGreek(): RawEntry[] {
     const before = split >= 0 ? kjvDef.slice(0, split) : "";
     const kjv = (split >= 0 ? kjvDef.slice(split + 3) : kjvDef).replace(/^\s*-+/, "");
     const meaning = def.trim() ? def : before;
-    // The same split of kjv_def, with cross-references lettered, for the entry.
-    const defL = greekText(/<strongs_def>([\s\S]*?)<\/strongs_def>/.exec(chunk)?.[1] ?? "", true);
-    const kjvL = greekText(/<kjv_def>([\s\S]*?)<\/kjv_def>/.exec(chunk)?.[1] ?? "", true);
-    const splitL = kjvL.lastIndexOf(":--");
-    const entryDef = defL.trim() ? defL : splitL >= 0 ? kjvL.slice(0, splitL) : "";
-    const entryKjv = (splitL >= 0 ? kjvL.slice(splitL + 3) : kjvL).replace(/^\s*-+/, "");
+
+    // The whole entry: everything after the pronunciation, cross-references lettered.
+    const body = entryBody(chunk);
+    const pron = /<pronunciation\b[^>]*>/.exec(body);
+    const rest = body.slice(pron ? pron.index + pron[0].length : 0);
+    const parts = splitEntry(rest, ["strongs_derivation", "strongs_def", "kjv_def"]);
+    const text = (x: string) => noBraces(greekText(x, true));
+    // Each ":--" in the source is the seam before a usage: ": - ".
+    const seams = (x: string) => x.replace(/^\s*:?-+/, "").replace(/:--/g, ": - ");
+    const definition = text(parts.definition);
+    const usage = text(parts.usage);
+    const at = usage.lastIndexOf(":--");
+    const entry: EntryParts = definition.trim()
+      ? { derivation: "", definition, usage: seams(usage), after: "" }
+      : { derivation: "", definition: at >= 0 ? seams(usage.slice(0, at)) : "", usage: seams(at >= 0 ? usage.slice(at + 3) : usage), after: "" };
+    entry.derivation = [text(parts.pre), text(parts.derivation)].filter((x) => tidy(x)).join(" ");
+    entry.after = text(parts.after);
+    sourceContent.set(id, { content: rest, greek: true });
     out.push({
       id,
       lang: "Greek",
@@ -136,8 +173,8 @@ function readGreek(): RawEntry[] {
       meaning,
       kjv,
       derivation: greekText(derivation),
-      pron: attr(/<pronunciation\b[^>]*>/.exec(chunk)?.[0] ?? "", "strongs"),
-      entry: { derivation: noBraces(greekText(derivation, true)), definition: noBraces(entryDef.replace(/^\s*-+/, "")), usage: noBraces(entryKjv) },
+      pron: attr(pron?.[0] ?? "", "strongs"),
+      entry,
     });
   }
   return out;
@@ -154,6 +191,10 @@ function readHebrew(): RawEntry[] {
     const id = /^(H\d+)/.exec(chunk)![1];
     const w = /<w\b([^>]*)>([^<]*)<\/w>/.exec(chunk);
     if (!w) continue;
+    // Everything after the headword is Strong's text for the word (an editor's <note> apart).
+    const rest = entryBody(chunk).slice(w.index + w[0].length);
+    const parts = splitEntry(rest, ["source", "meaning", "usage"]);
+    sourceContent.set(id, { content: rest, greek: false });
     out.push({
       id,
       lang: attr(w[1], "xml:lang") === "arc" || /<source>\s*\(Aramaic\)/.test(chunk) ? "Aramaic" : "Hebrew",
@@ -165,9 +206,10 @@ function readHebrew(): RawEntry[] {
       derivation: plain(/<source>([\s\S]*?)<\/source>/.exec(chunk)?.[1] ?? ""),
       pron: attr(w[1], "pron"),
       entry: {
-        derivation: hebrewText(/<source>([\s\S]*?)<\/source>/.exec(chunk)?.[1] ?? ""),
-        definition: hebrewText(/<meaning>([\s\S]*?)<\/meaning>/.exec(chunk)?.[1] ?? ""),
-        usage: hebrewText(/<usage>([\s\S]*?)<\/usage>/.exec(chunk)?.[1] ?? ""),
+        derivation: [hebrewText(parts.pre), hebrewText(parts.derivation)].filter((x) => tidy(x)).join(" "),
+        definition: hebrewText(parts.definition),
+        usage: hebrewText(parts.usage),
+        after: hebrewText(parts.after),
       },
     });
   }
@@ -334,8 +376,42 @@ function readVerseWords(
   return { data, outside, recovered, dropped, mapped, subscriptions };
 }
 
+/**
+ * The proof that no entry lost or gained a word: the letters and digits of every entry equal those of
+ * the same source content rendered by a second, deliberately simple function (tags stripped in document
+ * order; editing notes dropped; a Greek word as its unicode form; a cross-reference as letter + number).
+ */
+function renderSimply(content: string, greek: boolean): string {
+  let out = "";
+  let skip: string | null = null; // the closing tag we are skipping to
+  for (const piece of dropNotes(content).split(/(<[^>]*>)/)) {
+    if (skip) {
+      if (piece === skip) skip = null;
+      continue;
+    }
+    if (!piece.startsWith("<")) out += decode(piece);
+    else if (greek && piece.startsWith("<greek")) out += attr(piece, "unicode");
+    else if (greek && piece.startsWith("<strongsref")) out += (attr(piece, "language") === "HEBREW" ? "H" : "G") + num(attr(piece, "strongs"));
+    else if (!greek && piece.startsWith("<w") && attr(piece, "src")) {
+      out += attr(piece, "src");
+      skip = "</w>";
+    }
+  }
+  return out;
+}
+const letters = (s: string) => (s.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]/gu) ?? []).join("");
+function proveEntries(list: { id: string; entry: string }[]) {
+  const failures = list.filter((w) => {
+    const src = sourceContent.get(w.id)!;
+    return letters(w.entry) !== letters(renderSimply(src.content, src.greek));
+  });
+  if (failures.length) throw new Error(`${failures.length} entries differ from their source, e.g. ${failures.slice(0, 5).map((w) => w.id).join(", ")}`);
+  console.log(`proved ${list.length} entries against the source (editing notes left out: ${EDITING_NOTES.join(", ")})`);
+}
+
 const raw = [...readGreek(), ...readHebrew()];
 const words = buildWords(raw, readHebrewTranslit(), readCounts());
+proveEntries(words);
 writeFileSync(
   join(import.meta.dirname, "../src/data/words.json"),
   "[\n" + words.map((w) => JSON.stringify(w)).join(",\n") + "\n]\n",

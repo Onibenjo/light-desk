@@ -5,7 +5,8 @@ import kjv from "../src/data/kjv.json";
 import type { Word } from "../src/lib/wordTypes";
 import { buildWordIndex, normalizeWord, searchWords } from "../src/lib/wordSearch";
 import { wordQuery } from "../src/lib/wordInput";
-import { wordParts } from "../src/lib/wordFormat";
+import { wordHeader, wordParts } from "../src/lib/wordFormat";
+import { MAX_MESSAGE_CHARS } from "../src/lib/format";
 
 const all = words as Word[];
 const byId = new Map(all.map((w) => [w.id, w]));
@@ -185,19 +186,43 @@ describe("words.json: Strong's entry and pronunciation", () => {
     expect(byId.get("G1548")!.entry).toBe("From G1537 and G1061; the same as 1547: - give in marriage.");
     expect(byId.get("G2705")!.entry).toBe("From 2596 and 5368; to kiss earnestly: - kiss.");
   });
-  it("has a pronunciation for every word", () => {
-    expect(all.filter((w) => !w.pron)).toHaveLength(0);
-    for (const w of all) expect(w.pron, w.id).not.toMatch(/[<>\s]{2,}|^\s|\s$/);
+  it("has a plain pronunciation for every word", () => {
+    // Two pronunciations are printed with brackets in the source; they are Strong's, so they stay, named here.
+    const BRACKETED: Record<string, string> = { G1490: "i deh may'-(gheh)", H3239: "yaw-no'-akh or (with enclitic) Yanowchah yaw-no'-khaw" };
+    for (const w of all) {
+      expect(w.pron.trim(), w.id).not.toBe("");
+      expect(w.pron, w.id).not.toMatch(/[<>]/);
+      if (BRACKETED[w.id]) expect(w.pron).toBe(BRACKETED[w.id]);
+      else expect(w.pron, w.id).toMatch(/^[\p{L}'\- ]+$/u);
+    }
+  });
+  it("carries what Strong's printed outside the three elements, in the source's order", () => {
+    // A second ":--" inside the usage is a seam too.
+    expect(byId.get("G2384")!.entry).toBe("Of Hebrew origin (H3290); Jacob (i.e. Ja`akob), the progenitor of the Israelites: - also an Israelite: - Jacob.");
+    expect(byId.get("G3354")!.entry.normalize("NFC")).toBe("From G3358; to measure (i.e. ascertain in size by a fixed standard); by implication, to admeasure (i.e. allot by rule): - figuratively, to estimate: - measure, mete.");
+    // A usage that runs on past </kjv_def>.
+    expect(byId.get("G1511")!.entry).toBe("Present infinitive from G1510; to exist: - am, was. come, is, X lust after, X please well, there is, to be, was.");
+    // "Compare ..." after the usage.
+    expect(byId.get("G25")!.entry.normalize("NFC")).toBe("Perhaps from ἄγαν (much) [or compare H5689]; to love (in a social or moral sense): - (be-)love(-ed). Compare G5368.");
+    // A note after the usage, with Greek and cross-references inside it.
+    expect(byId.get("G1")!.entry.normalize("NFC")).toBe("Of Hebrew origin; the first letter of the alphabet; figuratively, only (from its use as a numeral) the first: - Alpha. Often used (usually ἄν, before a vowel) also in composition (as a contraction from G427) in the sense of privation; so, in many words, beginning with this letter; occasionally in the sense of union (as a contraction of G260).");
+    // An alternate form between the headword and the derivation.
+    expect(byId.get("G1632")!.entry.normalize("NFC")).toBe("Or (by variation) ἐκχύνω from G1537 and χέω (to pour); to pour forth; figuratively, to bestow: - gush (pour) out, run greedily (out), shed (abroad, forth), spill.");
   });
   it("has pinned numbers", () => {
     expect(all.filter((w) => !w.entry.includes(": - "))).toHaveLength(1); // no KJV usage
     expect(Math.max(...all.map((w) => w.entry.length))).toBe(1111); // H7725
     expect(all.filter((w) => wordParts(w).length > 1).map((w) => w.id)).toEqual(["H7725"]);
   });
-  it("keeps every entry inside the posts' limit or splits it without loss", () => {
-    const w = byId.get("H7725")!;
-    const parts = wordParts(w);
-    expect(parts).toHaveLength(2);
-    expect(parts.map((p) => p.split("\n").slice(3).join("\n")).join(" ")).toBe(w.entry);
+  it("keeps every part of every post inside the limit, with the header, and loses nothing", () => {
+    for (const w of all) {
+      const parts = wordParts(w);
+      const head = wordHeader(w) + "\n";
+      for (const p of parts) {
+        expect(p.length, w.id).toBeLessThanOrEqual(MAX_MESSAGE_CHARS);
+        expect(p.startsWith(head), w.id).toBe(true);
+      }
+      expect(parts.map((p) => p.slice(head.length)).join(" "), w.id).toBe(w.entry);
+    }
   });
 });

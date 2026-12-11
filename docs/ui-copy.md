@@ -26,10 +26,10 @@ The words the interface uses, so every screen says the same thing the same way. 
 | copy | what the app does: puts text on the clipboard | send (the app does not send anything) |
 | paste in Mixlr | what the operator does next | post it, send it |
 | verse, passage, chapter | Bible text; a passage is a range | |
-| word | a Greek or Hebrew word that was looked up | term, entry |
+| word | a Greek or Hebrew word that was looked up | term |
 | word for word | the English beside each word in Words in this verse: one English word or phrase for one Greek or Hebrew word, so it may differ from the translation on screen | interlinear, concordance, lexicon |
 | meaning | a word's short definition, shown in the candidate list and in Words in this verse | definition, gloss |
-| entry | Strong's whole text for a word (derivation, definition and KJV usage), copied as the last line of its post | article |
+| entry | the whole of Strong's text for a word (derivation, definition, KJV usage and any note), copied as the last line of its post. "meaning" stays the short definition shown in lists | article |
 | song | a songbook entry | track, hymn |
 | section | one numbered part of a song, copied as one Mixlr post | verse (ambiguous with Bible verses), slide |
 | message | one entry in the engagement library | announcement (that is one section of the library) |

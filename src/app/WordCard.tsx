@@ -5,7 +5,7 @@ import { PostPreview } from "./PostPreview";
 
 /**
  * A Greek or Hebrew word as it will read in the Mixlr chat, with the buttons
- * that copy it. Strong's whole entry, KJV usage included, is in the post.
+ * that copy it. The whole of Strong's text, KJV usage included, is in the post.
  */
 export function WordCard({
   word,
