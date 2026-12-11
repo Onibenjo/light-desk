@@ -92,7 +92,7 @@ export default function AttendancePage() {
   const stale = live?.latest ? now - live.latest.at > STALE_MS : false;
 
   return (
-    <PageShell title="Attendance" purpose="How many people listened on Mixlr at each service, read every five minutes while it is live and reported every half hour.">
+    <PageShell title="Attendance" purpose="How many people listened on Mixlr and watched on YouTube at each service, read every five minutes while it is live and reported every half hour.">
       {state.kind === "loading" && <p className="text-sm text-[var(--muted)]">Loading the attendance record…</p>}
       {state.kind === "failed" && <Problem failure={state.failure} lead="Couldn't load the attendance record." onRetry={() => void load()} next={pathname} newTab={false} pin="church" />}
 

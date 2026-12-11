@@ -94,6 +94,7 @@ const ADDED_COLUMNS = [
   { table: "services", column: "platform", type: "TEXT NOT NULL DEFAULT 'mixlr'" },
   { table: "services", column: "preacher", type: "TEXT" },
   { table: "services", column: "downtime", type: "TEXT" },
+  { table: "services", column: "youtube_seen_at", type: "INTEGER" },
   { table: "branches", column: "youtube_channel", type: "TEXT" },
   { table: "branches", column: "youtube_title", type: "TEXT" },
   { table: "branches", column: "youtube_uploads", type: "TEXT" },

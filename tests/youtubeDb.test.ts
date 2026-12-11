@@ -54,6 +54,15 @@ describe("recordYouTube", () => {
     expect(found?.figures).toMatchObject({ views: 2900, likes: 40, fetchedAt: at("16:30") });
   });
 
+  it("stamps youtube_seen_at on every round the video is seen live", async () => {
+    const [{ serviceId }] = await attendance.recordYouTube(1, [video()], at("16:25"));
+    expect((await attendance.findService(1, serviceId))?.service.youtubeSeenAt).toBe(at("16:25"));
+    await attendance.recordYouTube(1, [video({ viewers: null })], at("16:30"));
+    expect((await attendance.findService(1, serviceId))?.service.youtubeSeenAt).toBe(at("16:30"));
+    await attendance.recordYouTube(1, [], at("16:35"));
+    expect((await attendance.findService(1, serviceId))?.service.youtubeSeenAt).toBe(at("16:30"));
+  });
+
   it("stores the video under a youtube: key in the mixlr_key column", async () => {
     await attendance.recordYouTube(1, [video()], at("16:25"));
     const client = (globalThis as unknown as { __ldClient: { execute: (sql: string) => Promise<{ rows: Record<string, unknown>[] }> } }).__ldClient;

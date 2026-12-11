@@ -30,6 +30,15 @@ export function groupLead(members: ServiceWithReadings[]): ServiceWithReadings {
   return members[0];
 }
 
+/**
+ * The preacher or downtime of a group: the lead's if it has one, else the first
+ * other member's, in group order. Empty text counts as none.
+ */
+export function groupText(members: { service: { preacher: string | null; downtime: string | null } }[], field: "preacher" | "downtime"): string | null {
+  for (const m of members) if (m.service[field]) return m.service[field];
+  return null;
+}
+
 export interface PlatformFigures {
   marks: Mark[];
   summary: Summary;

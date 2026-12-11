@@ -1,7 +1,7 @@
 import { findService, groupOf, refreshFigures, videoIdOf, type ServiceWithReadings } from "@/db/attendance";
 import { anyCodeWaiting, applyCodes, branchesWithTelegram, claimReport, claimUpdate, markEdited, markPosted, postedAmong, releaseReport, releaseUpdate, reportsDue, reportsPosted, servicesLive, setTelegramError } from "@/db/telegram";
 import type { Mark } from "./attendance";
-import { combinedReport, engagementReady, engagementReport, groupLead, liveUpdate, shownLikes, shownViews } from "./attendanceReports";
+import { combinedReport, engagementReady, engagementReport, groupLead, groupText, liveUpdate, shownLikes, shownViews } from "./attendanceReports";
 import { fetchVideos, type YouTubeResult, type YouTubeVideo } from "./youtube";
 import { figures } from "./attendanceView";
 import { codesIn, editHtml, reportMessage, reportTimeZone, sendHtml, takeUpdates, telegramConfigured, type BotResult } from "./telegram";
@@ -11,6 +11,13 @@ const POST_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 /** A posted report is kept up to date for services started this recently: long enough for any service that drops and comes back. */
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** A YouTube service not seen live for this long counts as ended when deciding whether its group's report is due. */
+const YOUTUBE_STALE_MS = 30 * 60 * 1000;
+
+/** True for an open service that still holds its group's report back. */
+const holdsReport = (m: ServiceWithReadings, now: number): boolean =>
+  m.service.endedAt === null && !(m.service.platform === "youtube" && now - (m.service.youtubeSeenAt ?? m.service.startedAt) > YOUTUBE_STALE_MS);
 
 /** What goes under the report while the service it is about is on air again. */
 export const BACK_ON_AIR = "On air again — this report updates when the service ends.";
@@ -36,7 +43,7 @@ export function messageFor(group: ServiceWithReadings[], branchName: string, now
   const mixlrFigures = mixlr && figures(mixlr, now);
   const youtubeFigs = youtube && figures(youtube, now);
   const latest = (f: { marks: Mark[] } | undefined) => (f ? f.marks.filter((m) => m.listeners !== null).at(-1) ?? null : undefined);
-  const downtime = group.map((m) => m.service.downtime).find((d) => d) ?? null;
+  const downtime = groupText(group, "downtime");
   const report =
     onAir && liveNote === SO_FAR
       ? liveUpdate({ title: lead.title, branch: branchName, startedAt: lead.startedAt, timeZone, mixlr: latest(mixlrFigures), youtube: latest(youtubeFigs) })
@@ -107,11 +114,18 @@ export async function deliverReports(now: number = Date.now(), bot: Bot = realBo
           outcome.error = sent.description;
         }
       }
-      for (const id of await reportsDue(t.branchId, Math.max(now - POST_WINDOW_MS, t.linkedAt))) {
-        const group = await groupOf(t.branchId, id, now);
-        if (group.length === 0 || groupLead(group).service.id !== id) continue;
+      // Ended services, and open ones in the window: an open YouTube member that has gone unseen counts as ended, so its group can be due without any member having ended.
+      const since = Math.max(now - POST_WINDOW_MS, t.linkedAt);
+      const candidates = [...(await reportsDue(t.branchId, since)), ...(await servicesLive(t.branchId, since))];
+      const tried = new Set<number>();
+      for (const candidate of candidates) {
+        const group = await groupOf(t.branchId, candidate, now);
+        if (group.length === 0) continue;
+        const id = groupLead(group).service.id;
+        if (tried.has(id)) continue;
+        tried.add(id);
         if ((await postedAmong(group.map((m) => m.service.id))).length > 0) continue;
-        if (group.some((m) => m.service.endedAt === null) || group.every((m) => m.readings.length === 0)) continue;
+        if (group.some((m) => holdsReport(m, now)) || group.every((m) => m.readings.length === 0)) continue;
         if (!(await claimReport(id, now))) continue;
         const html = messageFor(group, t.branchName, now);
         const sent = await bot.send(t.chatId, html);
@@ -193,13 +207,14 @@ export async function sendEngagementNow(
     if (video) await refreshFigures(serviceId, video, now);
   }
   const entry = (await findService(branchId, serviceId)) ?? first;
+  const group = await groupOf(branchId, serviceId, now);
   const f = entry.figures;
   if (!f || !engagementReady(f)) return "incomplete";
   const report = engagementReport({
     heading: heading ?? branchName,
     title: entry.service.title,
     startedAt: entry.service.startedAt,
-    preacher: entry.service.preacher,
+    preacher: groupText(group.length > 0 ? group : [entry], "preacher"),
     views: shownViews(f)!,
     likes: shownLikes(f)!,
     watchHours: f.watchHours!,

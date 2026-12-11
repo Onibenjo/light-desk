@@ -4,6 +4,7 @@ import { loadSetlists } from "@/db/setlists";
 import { gate } from "@/lib/sessionGate";
 import { figures, type ServiceDetail } from "@/lib/attendanceView";
 import { telegramStatus } from "@/lib/telegramStatus";
+import { reportTimeZone } from "@/lib/telegram";
 
 export const runtime = "nodejs";
 
@@ -37,6 +38,7 @@ export async function GET(_req: Request, { params }: Context) {
     figures: entry.figures,
     partners: group.filter((g) => g.service.id !== entry.service.id).map((g) => ({ service: g.service, readings: g.readings, ...figures(g), figures: g.figures })),
     reportHeading,
+    reportTimeZone: reportTimeZone(),
     setlist: used ? { id: used.id, name: used.name, items: used.items.map((i) => ({ kind: i.kind, title: i.title })) } : null,
     setlists: setlists.map((l) => ({ id: l.id, name: l.name, active: l.active })),
     telegramChat: telegram.chat,

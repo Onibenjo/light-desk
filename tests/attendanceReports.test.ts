@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { attendanceReport, halfHourMarks, summarise, MINUTE, type Reading } from "../src/lib/attendance";
-import { combinedReport, engagementReport, engagementReady, greeting, groupLead, groupMembers, liveUpdate, longDay, shownLikes, shownViews } from "../src/lib/attendanceReports";
+import { combinedReport, engagementReport, engagementReady, greeting, groupLead, groupMembers, groupText, liveUpdate, longDay, shownLikes, shownViews } from "../src/lib/attendanceReports";
 import type { ServiceWithReadings, YouTubeFigures } from "../src/db/attendance";
 
 const TZ = "Africa/Lagos";
@@ -130,7 +130,7 @@ describe("longDay and greeting", () => {
 
 describe("groupMembers", () => {
   const svc = (id: number, platform: "mixlr" | "youtube", from: string, to: string | null, setlistId: number | null = 5): ServiceWithReadings => ({
-    service: { id, title: "T", startedAt: lagos(from), endedAt: to === null ? null : lagos(to), scheduledStart: null, scheduledEnd: null, setlistId, platform, preacher: null, downtime: null },
+    service: { id, title: "T", startedAt: lagos(from), endedAt: to === null ? null : lagos(to), scheduledStart: null, scheduledEnd: null, setlistId, platform, preacher: null, downtime: null, youtubeSeenAt: null },
     readings: [],
     figures: null,
   });
@@ -199,5 +199,17 @@ describe("figures helpers", () => {
     expect(engagementReady({ ...f, views: null, viewsTyped: null })).toBe(false);
     expect(engagementReady({ ...f, likes: null })).toBe(false);
     expect(engagementReady({ ...f, likes: null, likesTyped: 3 })).toBe(true);
+  });
+});
+
+describe("groupText", () => {
+  const member = (id: number, preacher: string | null, downtime: string | null) =>
+    ({ service: { id, preacher, downtime }, readings: [], figures: null }) as unknown as ServiceWithReadings;
+  it("takes the lead's value first, then the others in group order, skipping empty ones", () => {
+    const group = [member(1, null, "20 min no sound"), member(2, "Pastor A", "later"), member(3, "Pastor B", null)];
+    expect(groupText(group, "preacher")).toBe("Pastor A");
+    expect(groupText(group, "downtime")).toBe("20 min no sound");
+    expect(groupText([member(1, "Lead", null), member(2, "Other", null)], "preacher")).toBe("Lead");
+    expect(groupText([member(1, "", null)], "preacher")).toBeNull();
   });
 });

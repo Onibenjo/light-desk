@@ -182,6 +182,8 @@ export const services = sqliteTable(
     platform: text("platform").notNull().default("mixlr"),
     preacher: text("preacher"),
     downtime: text("downtime"),
+    /** When a YouTube service's video was last seen live by a round; null for Mixlr and for services from before it was kept. */
+    youtubeSeenAt: integer("youtube_seen_at"),
   },
   (t) => [unique("services_once").on(t.branchId, t.mixlrKey, t.startedAt)],
 );

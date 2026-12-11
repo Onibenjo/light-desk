@@ -13,7 +13,7 @@ import FiguresForm from "./FiguresForm";
 import { failureFrom, getJson, OFFLINE, type Failure } from "@/lib/apiError";
 import { formatClock, formatDay, STALE_MS } from "@/lib/attendance";
 import { isServiceDetail, type ServiceDetail } from "@/lib/attendanceView";
-import { combinedReport, engagementReport, engagementReady, shownLikes, shownViews } from "@/lib/attendanceReports";
+import { combinedReport, engagementReport, engagementReady, groupText, shownLikes, shownViews } from "@/lib/attendanceReports";
 import type { YouTubeFigures } from "@/db/attendance";
 
 const isFigures = (v: unknown): v is YouTubeFigures => typeof v === "object" && v !== null && "views" in v && "likes" in v;
@@ -142,7 +142,7 @@ export default function ServicePage() {
       startedAt: members[0].service.startedAt,
       mixlr: mixlr ? { marks: mixlr.marks, summary: mixlr.summary } : null,
       youtube: tube ? { marks: tube.marks, summary: tube.summary, views: figs ? shownViews(figs) : null, likes: figs ? shownLikes(figs) : null } : null,
-      downtime: data.service.downtime ?? data.partners.find((p) => p.service.downtime)?.service.downtime ?? null,
+      downtime: groupText(members, "downtime"),
     });
     const ok = await copyText(text);
     showToast(ok ? "Copied the attendance report — paste in WhatsApp" : "Couldn't copy — try again", ok ? "ok" : "err");
@@ -161,12 +161,13 @@ export default function ServicePage() {
       heading: data.reportHeading ?? data.branch,
       title: data.service.title,
       startedAt: data.service.startedAt,
-      preacher: data.service.preacher,
+      preacher: groupText([{ service: data.service }, ...data.partners].sort((a, b) => a.service.startedAt - b.service.startedAt || a.service.id - b.service.id), "preacher"),
       views,
       likes,
       watchHours: figs.watchHours,
       newSubscribers: figs.newSubscribers,
       now: Date.now(),
+      timeZone: data.reportTimeZone,
     });
     const ok = await copyText(text);
     showToast(ok ? "Copied the engagement report — paste in WhatsApp" : "Couldn't copy — try again", ok ? "ok" : "err");

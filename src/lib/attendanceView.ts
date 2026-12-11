@@ -74,6 +74,8 @@ export interface ServiceDetail {
   /** The rest of the group: the same occasion on the other platform. */
   partners: { service: ServiceRecord; readings: Reading[]; marks: Mark[]; summary: Summary; figures: YouTubeFigures | null }[];
   reportHeading: string | null;
+  /** The zone the Telegram reports are written in, which the copied engagement report uses too. */
+  reportTimeZone: string;
   /** The service order used, with its items' titles in order. */
   setlist: { id: number; name: string; items: { kind: string; title: string }[] } | null;
   /** Every service order of the branch, to choose from. */

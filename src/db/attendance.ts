@@ -36,6 +36,8 @@ export interface ServiceRecord {
   platform: Platform;
   preacher: string | null;
   downtime: string | null;
+  /** When a round last saw a YouTube service live; null for Mixlr or before it was kept. */
+  youtubeSeenAt: number | null;
 }
 
 export interface ServiceWithReadings {
@@ -63,6 +65,7 @@ function toRecord(row: Row): ServiceRecord {
     platform: row.platform === "youtube" ? "youtube" : "mixlr",
     preacher: row.preacher,
     downtime: row.downtime,
+    youtubeSeenAt: row.youtubeSeenAt,
   };
 }
 
@@ -349,7 +352,7 @@ export async function recordYouTube(branchId: number, videos: YouTubeVideo[], no
       if (!row) throw new Error(`service ${key} for branch ${branchId} was neither inserted nor found`);
     }
 
-    await db.update(services).set({ title: video.title, endedAt: null }).where(eq(services.id, row.id));
+    await db.update(services).set({ title: video.title, endedAt: null, youtubeSeenAt: now }).where(eq(services.id, row.id));
     if (video.viewers !== null) await storeReading(row.id, now, video.viewers);
     await db
       .insert(youtubeFigures)

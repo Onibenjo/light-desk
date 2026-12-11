@@ -395,6 +395,55 @@ describe("posting reports", () => {
       expect(calls[0].html).toContain("YouTube Stats");
     });
 
+    describe("a YouTube member that is no longer being looked at", () => {
+      it("does not hold the report back past half an hour, and posts it with the back-on-air note", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await service(); // Mixlr ends 16:35
+        await attendance.recordYouTube(1, [video(120)], at("16:25"));
+        await attendance.recordYouTube(1, [video(130)], at("16:55"));
+        const { bot, calls } = fakeBot();
+        const [soon] = await delivery.deliverReports(at("17:20"), bot);
+        expect(soon.posted).toEqual([]);
+        const [due] = await delivery.deliverReports(at("17:30"), bot);
+        expect(due.posted).toHaveLength(1);
+        const sent = calls.filter((c) => c.kind === "send" && !c.html.includes(delivery.SO_FAR));
+        expect(sent).toHaveLength(1);
+        expect(sent[0].html).toContain(delivery.BACK_ON_AIR);
+        expect(sent[0].html).toContain("YOUTUBE ALL STATS");
+        // It comes back and ends: the posted message loses the note.
+        await attendance.recordYouTube(1, [], at("17:35"));
+        await delivery.deliverReports(at("17:40"), bot);
+        expect(calls.at(-1)).toMatchObject({ kind: "edit" });
+        expect(calls.at(-1)!.html).not.toContain(delivery.BACK_ON_AIR);
+      });
+
+      it("posts when the stale one is the lead and the Mixlr service ended", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await attendance.recordYouTube(1, [video(120, { startedAt: at("16:20") })], at("16:25"));
+        await service();
+        const { bot } = fakeBot();
+        expect((await delivery.deliverReports(at("16:50"), bot))[0].posted).toEqual([]);
+        expect((await delivery.deliverReports(at("17:00"), bot))[0].posted).toHaveLength(1);
+      });
+
+      it("keeps holding the report while the video is seen every round", async () => {
+        await connect(at("12:00"));
+        await sameSetlist();
+        await service();
+        const { bot } = fakeBot();
+        for (let m = 25; m <= 120; m += 5) {
+          const t = at(`${String(16 + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+          await attendance.recordYouTube(1, [video(100 + m)], t);
+          const [out] = await delivery.deliverReports(t, bot);
+          expect(out.posted).toEqual([]);
+        }
+        await attendance.recordYouTube(1, [], at("18:30"));
+        expect((await delivery.deliverReports(at("18:30"), bot))[0].posted).toHaveLength(1);
+      });
+    });
+
     describe("a group whose report is out", () => {
       const later = (viewers: number) => video(viewers, { startedAt: at("16:30") });
 
@@ -521,6 +570,18 @@ describe("posting reports", () => {
         const mixlrId = (await attendance.listServices(1)).find((s) => s.service.platform === "mixlr")!.service.id;
         expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", mixlrId, at("17:00"), bot, refreshed)).toBe("not-youtube");
         expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", 9999, at("17:00"), bot, refreshed)).toBe("gone");
+      });
+
+      it("takes the preacher from the group, so one typed on the Mixlr service counts", async () => {
+        await sameSetlist();
+        await service();
+        const id = await ended();
+        const mixlrId = (await attendance.listServices(1)).find((s) => s.service.platform === "mixlr")!.service.id;
+        await attendance.saveTyped(1, mixlrId, { preacher: "Pastor Ade" });
+        await attendance.saveTyped(1, id, { watchHours: 2.5, newSubscribers: 3 });
+        const { bot, calls } = fakeBot();
+        await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", id, at("17:00"), bot, refreshed);
+        expect(calls[0].html).toContain("Preacher: Pastor Ade");
       });
 
       it("sends the report with the refreshed views, and keeps stored ones when the refresh fails", async () => {
