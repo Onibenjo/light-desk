@@ -71,7 +71,7 @@ Anything that would need the channel owner's Google sign-in is typed in.
 
   ```
   Freedom Conference Day 2 | Evening Session
-  Thursday, 10th December 2026 · CLC Global
+  Thu 10 Dec 2026 · CLC Global
 
   MIXLR ALL STATS
   76, 117, 125, 112
@@ -98,7 +98,9 @@ Anything that would need the channel owner's Google sign-in is typed in.
   Downtime: 1 h (4 issues)
   ```
 
-  The title and day come from the group's earliest service. A YouTube
+  The title and day come from the group's earliest service; the day keeps
+  today's report's short form (`formatDay`), so a Mixlr-only report does not
+  change. A YouTube
   service too short for a half hour follows the Mixlr rule.
 - **Report 2, YouTube engagement** ("Copy engagement report", "Send to
   Telegram"). Disabled until watch time and new subscribers are typed.
@@ -119,6 +121,7 @@ Anything that would need the channel owner's Google sign-in is typed in.
   Likes - 244
   ```
 
+  The day here is the team's long form, "Thursday, 10th December 2026".
   The greeting follows the time of copying in `ATTENDANCE_TIMEZONE`: morning
   before 12:00, afternoon before 16:00, evening after. The heading's first
   words are `branches.report_heading`, set at `/attendance` with the admin
