@@ -36,7 +36,8 @@ describe("kjvForms", () => {
     expect(kjvForms("hath")).toEqual(["has"]);
     expect(kjvForms("doth")).toEqual(["does"]);
     expect(kjvForms("saith")).toEqual(["says"]);
-    expect(kjvForms("loveth")).toEqual(["loves"]);
+    expect(kjvForms("loveth")).toEqual(["lovs", "loves"]);
+    expect(kjvForms("knoweth")).toEqual(["knows", "knowes"]);
     expect(kjvForms("lovest")).toEqual(["lov", "love"]);
     expect(kjvForms("givest")).toEqual(["giv", "give"]);
   });

@@ -47,7 +47,7 @@ export function kjvForms(word: string): string[] {
   if (IRREGULAR[word]) return [IRREGULAR[word]];
   if (word.endsWith("eth")) {
     const stem = word.slice(0, -3);
-    return stem.length >= 2 ? [`${stem}s`] : [];
+    return stem.length >= 2 ? [`${stem}s`, `${stem}es`] : [];
   }
   if (word.endsWith("est")) {
     const stem = word.slice(0, -3);
