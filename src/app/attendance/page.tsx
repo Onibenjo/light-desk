@@ -5,32 +5,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon from "../Icon";
 import PageShell from "../PageShell";
+import ServiceRow from "./ServiceRow";
 import TelegramCard from "./TelegramCard";
+import YouTubeCard from "./YouTubeCard";
 import Problem from "../Problem";
 import { failureFrom, getJson, OFFLINE, unlockHref, type Failure } from "@/lib/apiError";
-import { formatClock, formatDay, listenersLabel, STALE_MS } from "@/lib/attendance";
-import { isAttendanceList, type AttendanceList, type ServiceSummary } from "@/lib/attendanceView";
+import { formatClock, listenersLabel, STALE_MS } from "@/lib/attendance";
+import { isAttendanceList, type AttendanceList } from "@/lib/attendanceView";
 import { channelUrl } from "@/lib/mixlr";
 
 type PageState = { kind: "loading" } | { kind: "loaded"; data: AttendanceList } | { kind: "failed"; failure: Failure };
 
 /** While a service is on air the page asks again this often, so "listening now" keeps up with the five-minute readings. */
 const REFRESH_MS = 60_000;
-
-/** "5:24pm – 7:35pm", or "5:24pm – now" while it is on air. */
-function span(s: ServiceSummary): string {
-  return `${formatClock(s.startedAt)} – ${s.endedAt === null ? "now" : formatClock(s.endedAt)}`;
-}
-
-/** One number with its caption: beside it under the title on a phone, above it at the row's right edge from sm up. */
-function Figure({ label, value }: { label: string; value: number | null }) {
-  return (
-    <span className="flex items-baseline gap-2 sm:flex-col sm:items-end sm:gap-0">
-      <span className="eyebrow">{label}</span>
-      <span className="font-mono text-[17px] leading-tight font-medium text-ink-50 tabular-nums sm:text-[19px]">{value ?? "–"}</span>
-    </span>
-  );
-}
 
 /**
  * The branch's attendance record: every service its Mixlr channel has
@@ -65,7 +52,7 @@ export default function AttendancePage() {
 
   // Kept fresh whenever a channel is set, not only while something is on air: a page opened at 5:20 has to
   // show the service going live at 5:24 without anyone reloading it.
-  const watching = data !== null && (data.channel !== null || live !== null);
+  const watching = data !== null && (data.channel !== null || data.youtube.channel !== null || live !== null);
   useEffect(() => {
     if (!watching) return;
     const id = setInterval(() => void load(), REFRESH_MS);
@@ -105,7 +92,7 @@ export default function AttendancePage() {
   const stale = live?.latest ? now - live.latest.at > STALE_MS : false;
 
   return (
-    <PageShell title="Attendance" purpose="How many people listened on Mixlr at each service, read every five minutes while it is live and reported every half hour.">
+    <PageShell title="Attendance" purpose="How many people listened on Mixlr and watched on YouTube at each service, read every five minutes while it is live and reported every half hour.">
       {state.kind === "loading" && <p className="text-sm text-[var(--muted)]">Loading the attendance record…</p>}
       {state.kind === "failed" && <Problem failure={state.failure} lead="Couldn't load the attendance record." onRetry={() => void load()} next={pathname} newTab={false} pin="church" />}
 
@@ -188,7 +175,9 @@ export default function AttendancePage() {
             </p>
           </section>
 
-          {data.channel !== null && <TelegramCard status={data.telegram} admin={data.admin} branch={data.branch} />}
+          <YouTubeCard status={data.youtube} admin={data.admin} heading={data.reportHeading} branch={data.branch} now={now} onChange={load} />
+
+          {(data.channel !== null || data.youtube.channel !== null) && <TelegramCard status={data.telegram} admin={data.admin} branch={data.branch} />}
 
           {live && (
             <section className="card rise border-ink-600 p-4">
@@ -215,7 +204,7 @@ export default function AttendancePage() {
               {stale && live.latest && (
                 <p className="mt-3 flex items-start gap-2 rounded-lg border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-fg">
                   <Icon name="warn" className="mt-0.5 h-4 w-4 shrink-0" />
-                  No reading since {formatClock(live.latest.at)} — Lightdesk can&apos;t reach Mixlr, or the service has just ended.
+                  No reading since {formatClock(live.latest.at)} — Lightdesk can&apos;t reach {live.platform === "youtube" ? "YouTube" : "Mixlr"}, or the service has just ended.
                 </p>
               )}
             </section>
@@ -227,32 +216,12 @@ export default function AttendancePage() {
             </div>
             {data.services.length === 0 && (
               <p className="px-4 py-8 text-center text-sm text-[var(--muted)]">
-                {data.channel === null ? "No services recorded yet. Set the Mixlr channel above to start." : "No services recorded yet. The first appears here when the channel next goes live."}
+                {data.channel === null && data.youtube.channel === null ? "No services recorded yet. Set the Mixlr channel above to start." : "No services recorded yet. The first appears here when the channel next goes live."}
               </p>
             )}
             <ul className="divide-y divide-ink-700">
               {data.services.map((s, i) => (
-                <li key={s.id} style={{ "--i": i } as React.CSSProperties} className="rise">
-                  <Link href={`/attendance/${s.id}`} className="group flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-ink-800/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                    <span className="min-w-0">
-                      <span className="block text-[15px] leading-snug font-bold wrap-anywhere">
-                        {s.title}
-                        {s.endedAt === null && <span className="badge badge-accent ml-2">On air</span>}
-                      </span>
-                      <span className="mt-1 block text-sm wrap-anywhere text-[var(--muted)]">
-                        {formatDay(s.startedAt)} · {span(s)}
-                        {s.setlistName && <> · {s.setlistName}</>}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-5 sm:gap-4">
-                      <Figure label="Average" value={s.average} />
-                      <Figure label="Peak" value={s.peak} />
-                      <span aria-hidden="true" className="hidden text-[var(--muted)] transition-transform group-hover:translate-x-0.5 sm:block">
-                        <Icon name="forward" className="h-4 w-4" />
-                      </span>
-                    </span>
-                  </Link>
-                </li>
+                <ServiceRow key={s.id} s={s} index={i} />
               ))}
             </ul>
           </section>

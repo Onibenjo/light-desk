@@ -61,6 +61,11 @@ export const SCHEMA_SQL = `
     at INTEGER NOT NULL, listeners INTEGER NOT NULL
   );
   CREATE UNIQUE INDEX IF NOT EXISTS listener_readings_slot ON listener_readings (service_id, (at + 150000) / 300000);
+  CREATE TABLE IF NOT EXISTS youtube_figures (
+    service_id INTEGER PRIMARY KEY REFERENCES services(id),
+    views INTEGER, likes INTEGER, fetched_at INTEGER,
+    views_typed INTEGER, likes_typed INTEGER, watch_hours REAL, new_subscribers INTEGER
+  );
 `;
 
 /**
@@ -86,6 +91,16 @@ const ADDED_COLUMNS = [
   { table: "services", column: "telegram_text", type: "TEXT" },
   { table: "services", column: "telegram_claimed_at", type: "INTEGER" },
   { table: "services", column: "telegram_update_mark", type: "INTEGER" },
+  { table: "services", column: "platform", type: "TEXT NOT NULL DEFAULT 'mixlr'" },
+  { table: "services", column: "preacher", type: "TEXT" },
+  { table: "services", column: "downtime", type: "TEXT" },
+  { table: "services", column: "youtube_seen_at", type: "INTEGER" },
+  { table: "branches", column: "youtube_channel", type: "TEXT" },
+  { table: "branches", column: "youtube_title", type: "TEXT" },
+  { table: "branches", column: "youtube_uploads", type: "TEXT" },
+  { table: "branches", column: "youtube_error", type: "TEXT" },
+  { table: "branches", column: "youtube_quota_until", type: "INTEGER" },
+  { table: "branches", column: "report_heading", type: "TEXT" },
 ] as const;
 
 /**

@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, primaryKey, unique } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, primaryKey, unique, real } from "drizzle-orm/sqlite-core";
 
 /** One row per verse per translation. Filled the first time a verse is fetched. */
 export const verseCache = sqliteTable(
@@ -42,6 +42,14 @@ export const branches = sqliteTable("branches", {
   /** The one-time code waiting to be sent to the bot, and when it stops working. */
   telegramCode: text("telegram_code"),
   telegramCodeExpires: integer("telegram_code_expires", { mode: "timestamp_ms" }),
+  /** The branch's YouTube channel id, its title and uploads playlist; the last error and when a used-up quota resets. */
+  youtubeChannel: text("youtube_channel"),
+  youtubeTitle: text("youtube_title"),
+  youtubeUploads: text("youtube_uploads"),
+  youtubeError: text("youtube_error"),
+  youtubeQuotaUntil: integer("youtube_quota_until"),
+  /** What the copied report's heading says instead of the branch's name. */
+  reportHeading: text("report_heading"),
 });
 
 /** Everything the operator copied, for handover and pilot metrics. */
@@ -170,6 +178,12 @@ export const services = sqliteTable(
     telegramText: text("telegram_text"),
     telegramClaimedAt: integer("telegram_claimed_at"),
     telegramUpdateMark: integer("telegram_update_mark"),
+    /** "mixlr" or "youtube". A YouTube service keeps its `youtube:<videoId>` key in `mixlrKey`. */
+    platform: text("platform").notNull().default("mixlr"),
+    preacher: text("preacher"),
+    downtime: text("downtime"),
+    /** When a YouTube service's video was last seen live by a round; null for Mixlr and for services from before it was kept. */
+    youtubeSeenAt: integer("youtube_seen_at"),
   },
   (t) => [unique("services_once").on(t.branchId, t.mixlrKey, t.startedAt)],
 );
@@ -186,4 +200,16 @@ export const listenerReadings = sqliteTable("listener_readings", {
   serviceId: integer("service_id").notNull().references(() => services.id),
   at: integer("at").notNull(),
   listeners: integer("listeners").notNull(),
+});
+
+/** What YouTube says about a service's video, and what the operator typed over or beside it. */
+export const youtubeFigures = sqliteTable("youtube_figures", {
+  serviceId: integer("service_id").primaryKey().references(() => services.id),
+  views: integer("views"),
+  likes: integer("likes"),
+  fetchedAt: integer("fetched_at"),
+  viewsTyped: integer("views_typed"),
+  likesTyped: integer("likes_typed"),
+  watchHours: real("watch_hours"),
+  newSubscribers: integer("new_subscribers"),
 });

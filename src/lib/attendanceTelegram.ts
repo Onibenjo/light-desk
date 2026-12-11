@@ -1,6 +1,8 @@
-import { findService, type ServiceWithReadings } from "@/db/attendance";
-import { anyCodeWaiting, applyCodes, branchesWithTelegram, claimReport, claimUpdate, markEdited, markPosted, releaseReport, releaseUpdate, reportsDue, reportsPosted, servicesLive, setTelegramError } from "@/db/telegram";
-import { attendanceReport } from "./attendance";
+import { findService, groupOf, refreshFigures, videoIdOf, type ServiceWithReadings } from "@/db/attendance";
+import { anyCodeWaiting, applyCodes, branchesWithTelegram, claimReport, claimUpdate, markEdited, markPosted, postedAmong, releaseReport, releaseUpdate, reportsDue, reportsPosted, servicesLive, setTelegramError } from "@/db/telegram";
+import type { Mark } from "./attendance";
+import { combinedReport, engagementReady, engagementReport, groupLead, groupText, liveUpdate, shownLikes, shownViews } from "./attendanceReports";
+import { fetchVideos, type YouTubeResult, type YouTubeVideo } from "./youtube";
 import { figures } from "./attendanceView";
 import { codesIn, editHtml, reportMessage, reportTimeZone, sendHtml, takeUpdates, telegramConfigured, type BotResult } from "./telegram";
 
@@ -9,6 +11,13 @@ const POST_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 /** A posted report is kept up to date for services started this recently: long enough for any service that drops and comes back. */
 const EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** A YouTube service not seen live for this long counts as ended when deciding whether its group's report is due. */
+const YOUTUBE_STALE_MS = 30 * 60 * 1000;
+
+/** True for an open service that still holds its group's report back. */
+const holdsReport = (m: ServiceWithReadings, now: number): boolean =>
+  m.service.endedAt === null && !(m.service.platform === "youtube" && now - (m.service.youtubeSeenAt ?? m.service.startedAt) > YOUTUBE_STALE_MS);
 
 /** What goes under the report while the service it is about is on air again. */
 export const BACK_ON_AIR = "On air again — this report updates when the service ends.";
@@ -24,12 +33,31 @@ export interface Bot {
 
 const realBot: Bot = { send: sendHtml, edit: editHtml };
 
-/** The Telegram message for one service, as it stands at `now`. */
-export function messageFor(entry: ServiceWithReadings, branchName: string, now: number, liveNote: string = BACK_ON_AIR): string {
-  const { service } = entry;
-  const { marks, summary } = figures(entry, now);
-  const report = attendanceReport({ title: service.title, branch: branchName, startedAt: service.startedAt, marks, summary, timeZone: reportTimeZone(), live: service.endedAt === null && liveNote === SO_FAR });
-  return reportMessage(branchName, report, service.endedAt === null ? liveNote : undefined);
+/** The Telegram message for one group of services (one occasion, one or two platforms), as it stands at `now`. */
+export function messageFor(group: ServiceWithReadings[], branchName: string, now: number, liveNote: string = BACK_ON_AIR): string {
+  const lead = groupLead(group).service;
+  const timeZone = reportTimeZone();
+  const mixlr = group.find((m) => m.service.platform === "mixlr");
+  const youtube = group.find((m) => m.service.platform === "youtube");
+  const onAir = group.some((m) => m.service.endedAt === null);
+  const mixlrFigures = mixlr && figures(mixlr, now);
+  const youtubeFigs = youtube && figures(youtube, now);
+  const latest = (f: { marks: Mark[] } | undefined) => (f ? f.marks.filter((m) => m.listeners !== null).at(-1) ?? null : undefined);
+  const downtime = groupText(group, "downtime");
+  const report =
+    onAir && liveNote === SO_FAR
+      ? liveUpdate({ title: lead.title, branch: branchName, startedAt: lead.startedAt, timeZone, mixlr: latest(mixlrFigures), youtube: latest(youtubeFigs) })
+      : combinedReport({
+          title: lead.title,
+          branch: branchName,
+          startedAt: lead.startedAt,
+          timeZone,
+          mixlr: mixlrFigures ?? null,
+          youtube: youtube && youtubeFigs ? { ...youtubeFigs, views: youtube.figures ? shownViews(youtube.figures) : null, likes: youtube.figures ? shownLikes(youtube.figures) : null } : null,
+          downtime,
+        });
+  const label = mixlr && youtube ? "Mixlr and YouTube attendance" : youtube ? "YouTube attendance" : "Mixlr attendance";
+  return reportMessage(branchName, report, onAir ? liveNote : undefined, label);
 }
 
 export type DeliveryOutcome = { branchId: number; updates: number[]; posted: number[]; edited: number[]; error: string | null };
@@ -67,24 +95,39 @@ export async function deliverReports(now: number = Date.now(), bot: Bot = realBo
   for (const t of targets) {
     const outcome: DeliveryOutcome = { branchId: t.branchId, updates: [], posted: [], edited: [], error: null };
     try {
+      const groups = new Map<number, ServiceWithReadings[]>();
       for (const id of await servicesLive(t.branchId, now - POST_WINDOW_MS)) {
-        const entry = await findService(t.branchId, id);
-        if (!entry) continue;
-        const mark = updateMark(entry, now);
-        if (mark === null || !(await claimUpdate(id, mark))) continue;
-        const sent = await bot.send(t.chatId, messageFor(entry, t.branchName, now, SO_FAR));
+        const group = await groupOf(t.branchId, id, now);
+        // A group with a report out is kept up to date by edits, not by updates.
+        if (group.length === 0 || (await postedAmong(group.map((m) => m.service.id))).length > 0) continue;
+        if (!groups.has(groupLead(group).service.id)) groups.set(groupLead(group).service.id, group);
+      }
+      for (const [leadId, group] of groups) {
+        const marks = group.filter((m) => m.service.endedAt === null).map((m) => updateMark(m, now));
+        const mark = marks.reduce<number | null>((best, m) => (m !== null && (best === null || m > best) ? m : best), null);
+        if (mark === null || !(await claimUpdate(leadId, mark))) continue;
+        const sent = await bot.send(t.chatId, messageFor(group, t.branchName, now, SO_FAR));
         if (sent.ok) {
-          outcome.updates.push(id);
+          outcome.updates.push(leadId);
         } else {
-          await releaseUpdate(id, mark);
+          await releaseUpdate(leadId, mark);
           outcome.error = sent.description;
         }
       }
-      for (const id of await reportsDue(t.branchId, Math.max(now - POST_WINDOW_MS, t.linkedAt))) {
-        const entry = await findService(t.branchId, id);
-        if (!entry || entry.readings.length === 0) continue;
+      // Ended services, and open ones in the window: an open YouTube member that has gone unseen counts as ended, so its group can be due without any member having ended.
+      const since = Math.max(now - POST_WINDOW_MS, t.linkedAt);
+      const candidates = [...(await reportsDue(t.branchId, since)), ...(await servicesLive(t.branchId, since))];
+      const tried = new Set<number>();
+      for (const candidate of candidates) {
+        const group = await groupOf(t.branchId, candidate, now);
+        if (group.length === 0) continue;
+        const id = groupLead(group).service.id;
+        if (tried.has(id)) continue;
+        tried.add(id);
+        if ((await postedAmong(group.map((m) => m.service.id))).length > 0) continue;
+        if (group.some((m) => holdsReport(m, now)) || group.every((m) => m.readings.length === 0)) continue;
         if (!(await claimReport(id, now))) continue;
-        const html = messageFor(entry, t.branchName, now);
+        const html = messageFor(group, t.branchName, now);
         const sent = await bot.send(t.chatId, html);
         if (sent.ok) {
           await markPosted(id, t.chatId, sent.result, html);
@@ -95,9 +138,12 @@ export async function deliverReports(now: number = Date.now(), bot: Bot = realBo
         }
       }
       for (const p of await reportsPosted(t.branchId, now - EDIT_WINDOW_MS)) {
-        const entry = await findService(t.branchId, p.id);
-        if (!entry) continue;
-        const html = messageFor(entry, t.branchName, now);
+        const group = await groupOf(t.branchId, p.id, now);
+        if (group.length === 0) continue;
+        // The group's message is the first posted member's; any other posted member is left alone.
+        const [owner] = await postedAmong(group.map((m) => m.service.id));
+        if (!owner || owner.id !== p.id) continue;
+        const html = messageFor(group, t.branchName, now);
         if (html === p.text) continue;
         const edited = await bot.edit(p.chatId, p.messageId, html);
         if (edited.ok) {
@@ -123,15 +169,61 @@ export async function deliverReports(now: number = Date.now(), bot: Bot = realBo
  * the one kept up to date from then on.
  */
 export async function sendReportNow(branchId: number, branchName: string, chatId: string, serviceId: number, now: number = Date.now(), bot: Bot = realBot): Promise<"gone" | "empty" | BotResult<number>> {
-  const entry = await findService(branchId, serviceId);
-  if (!entry) return "gone";
-  if (entry.readings.length === 0) return "empty";
-  const html = messageFor(entry, branchName, now);
+  const group = await groupOf(branchId, serviceId, now);
+  if (group.length === 0) return "gone";
+  if (group.every((m) => m.readings.length === 0)) return "empty";
+  const html = messageFor(group, branchName, now);
   const sent = await bot.send(chatId, html);
   if (sent.ok) {
-    await markPosted(serviceId, chatId, sent.result, html);
+    await markPosted(groupLead(group).service.id, chatId, sent.result, html);
     await setTelegramError(branchId, null);
   }
+  return sent;
+}
+
+/**
+ * Sends a YouTube service's engagement report now, for the team to forward. The
+ * video's views and likes are refreshed first (a failed refresh keeps the stored
+ * ones). It is not tracked for edits: it is a one-off, sent when the operator
+ * has typed the watch time and new subscribers.
+ */
+export async function sendEngagementNow(
+  branchId: number,
+  branchName: string,
+  heading: string | null,
+  chatId: string,
+  serviceId: number,
+  now: number = Date.now(),
+  bot: Bot = realBot,
+  byId: (ids: string[]) => Promise<YouTubeResult<YouTubeVideo[]>> = fetchVideos,
+): Promise<"gone" | "not-youtube" | "incomplete" | BotResult<number>> {
+  const first = await findService(branchId, serviceId);
+  if (!first) return "gone";
+  if (first.service.platform !== "youtube") return "not-youtube";
+  const videoId = await videoIdOf(branchId, serviceId);
+  if (videoId !== null) {
+    const found = await byId([videoId]);
+    const video = found.kind === "ok" ? found.value.find((v) => v.id === videoId) : undefined;
+    if (video) await refreshFigures(serviceId, video, now);
+  }
+  const entry = (await findService(branchId, serviceId)) ?? first;
+  const group = await groupOf(branchId, serviceId, now);
+  const f = entry.figures;
+  if (!f || !engagementReady(f)) return "incomplete";
+  const report = engagementReport({
+    heading: heading ?? branchName,
+    title: entry.service.title,
+    startedAt: entry.service.startedAt,
+    preacher: groupText(group.length > 0 ? group : [entry], "preacher"),
+    views: shownViews(f)!,
+    likes: shownLikes(f)!,
+    watchHours: f.watchHours!,
+    newSubscribers: f.newSubscribers!,
+    now,
+    timeZone: reportTimeZone(),
+  });
+  const sent = await bot.send(chatId, reportMessage(branchName, report, undefined, "YouTube engagement"));
+  if (sent.ok) await setTelegramError(branchId, null);
   return sent;
 }
 

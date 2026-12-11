@@ -85,6 +85,6 @@ those numbers itself and keeps them.
 ## Out of scope (later, if wanted)
 
 - Sending the report to WhatsApp automatically.
-- Counts from other platforms (YouTube, Facebook) beside Mixlr.
+- ~~Counts from other platforms (YouTube, Facebook) beside Mixlr.~~ YouTube was added in 2026-12; see `2026-12-11-youtube-attendance-design.md`. Facebook is still out.
 - Editing a reading by hand, or entering a service Mixlr did not broadcast.
 - Charts across services (attendance by week, by service type).

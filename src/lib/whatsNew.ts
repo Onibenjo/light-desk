@@ -18,6 +18,8 @@ export type WhatsNewNote = {
 };
 
 export const WHATS_NEW: WhatsNewNote = {
-  id: "words-in-verse-2026-12",
-  text: "New: with a verse on screen, press . to list the Greek or Hebrew words behind it, then a number to copy one.",
+  id: "youtube-attendance-2026-12",
+  text: "New: Attendance now counts the people watching on YouTube as well as Mixlr, and can write the YouTube engagement report for you.",
+  href: "/attendance",
+  linkLabel: "Open Attendance",
 };

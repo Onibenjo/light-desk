@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "db:backup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db-backup.mts",
+    "youtube:probe": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/youtube-probe.mts",
     "words:build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-words.mts",
     "kjv:build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/build-kjv.mts",
     "db:restore": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/db-restore.mts"
