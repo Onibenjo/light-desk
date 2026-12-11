@@ -132,22 +132,18 @@ export async function pollAttendance(
         // Not found is Mixlr's answer, not a failure to ask: the channel is not on air, so nothing of it is either.
         if (result.kind === "not-found") await endOpenServices(branchId);
         if (result.kind !== "ok") return { branchId, channel, ...result };
-        return {
-          branchId,
-          channel,
-          ...(await recordSnapshot(branchId, result.snapshot, now)),
-        };
+        return { branchId, channel, ...(await recordSnapshot(branchId, result.snapshot, now)) };
       } catch (e) {
-        return {
-          branchId,
-          channel,
-          kind: "failed",
-          reason: e instanceof Error ? e.message : String(e),
-        };
+        return { branchId, channel, kind: "failed", reason: e instanceof Error ? e.message : String(e) };
       }
     }),
   );
-  const youtubeOutcomes = await pollYouTube(now, youtube);
+  let youtubeOutcomes: YouTubeOutcome[] = [];
+  try {
+    youtubeOutcomes = await pollYouTube(now, youtube);
+  } catch (e) {
+    console.error("[attendance] YouTube:", e);
+  }
   await sendToTelegram(now, bot);
   return [...outcomes, ...youtubeOutcomes];
 }
@@ -171,10 +167,7 @@ async function sendToTelegram(now: number, bot?: Bot): Promise<void> {
   }
 }
 
-const globalForTimer = globalThis as unknown as {
-  __ldAttendanceTimer?: ReturnType<typeof setTimeout>;
-  __ldAttendanceLoop?: number;
-};
+const globalForTimer = globalThis as unknown as { __ldAttendanceTimer?: ReturnType<typeof setTimeout>; __ldAttendanceLoop?: number };
 
 /** Milliseconds from `now` to the next :00, :05, :10… A hair past it, so a timer that fires a millisecond early still lands in the right slot. */
 export function untilNextPoll(now: number): number {

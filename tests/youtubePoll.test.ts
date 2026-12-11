@@ -181,4 +181,44 @@ describe("pollAttendance with YouTube", () => {
     expect(look.latest).not.toHaveBeenCalled();
     expect(out.some((o) => "platform" in o)).toBe(false);
   });
+
+  it("a refresh that answers quota pauses YouTube for the whole project", async () => {
+    let live: YouTubeVideo[] = [video()];
+    const look = fake(
+      () => ({ kind: "ok", value: live }),
+      () => ({ kind: "quota" }),
+    );
+    await poll.pollAttendance(at("16:25"), mixlr, undefined, look);
+    live = [];
+    const until = yt.nextPacificMidnight(at("16:30"));
+    const out = await poll.pollAttendance(at("16:30"), mixlr, undefined, look);
+    expect(out).toContainEqual({ branchId: 1, platform: "youtube", kind: "quota", until });
+    expect((await attendance.getYouTubeState(1)).quotaUntil).toBe(until);
+  });
+
+  it("after a quota answer the next branch is skipped with the same until and not asked", async () => {
+    const { createBranch } = await import("../src/db/branches");
+    const second = await createBranch({ name: "Second", churchPin: "222222", adminPin: null });
+    expect(typeof second).toBe("object");
+    await attendance.setYouTubeChannel(2, { id: "UC2", title: "Second", uploads: "UU2" });
+    const look = fake(() => ({ kind: "quota" }));
+    const until = yt.nextPacificMidnight(at("16:25"));
+    const out = await poll.pollAttendance(at("16:25"), mixlr, undefined, look);
+    expect(out.filter((o) => "platform" in o)).toEqual([
+      { branchId: 1, platform: "youtube", kind: "quota", until },
+      { branchId: 2, platform: "youtube", kind: "skipped", until },
+    ]);
+    expect(look.latest).toHaveBeenCalledTimes(1);
+    expect((await attendance.getYouTubeState(2)).quotaUntil).toBe(until);
+  });
+
+  it("a database failure listing the YouTube branches does not throw out of the round", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(attendance, "branchesWithYouTube").mockRejectedValue(new Error("db down"));
+    const look = fake(() => ({ kind: "ok", value: [] }));
+    const out = await poll.pollAttendance(at("16:25"), mixlr, undefined, look);
+    expect(out.filter((o) => "platform" in o)).toEqual([]);
+    expect(spy).toHaveBeenCalledWith("[attendance] YouTube:", expect.any(Error));
+    vi.restoreAllMocks();
+  });
 });
