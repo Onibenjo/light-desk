@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import EngagementActions from "../src/app/attendance/[id]/EngagementActions";
 import ServiceRow from "../src/app/attendance/ServiceRow";
 import YouTubeCard from "../src/app/attendance/YouTubeCard";
+import FiguresForm, { draftsOf, syncDrafts } from "../src/app/attendance/[id]/FiguresForm";
 import { parseCount, parseHours } from "../src/lib/typedFigures";
 import type { ServiceSummary, YouTubeStatus } from "../src/lib/attendanceView";
 import type { YouTubeFigures } from "../src/db/attendance";
@@ -87,5 +88,33 @@ describe("typed figures", () => {
     expect(parseCount("12")).toEqual({ ok: true, value: 12 });
     expect(parseCount("")).toEqual({ ok: true, value: null });
     for (const t of ["1.5", "-2", "x", "1,000"]) expect(parseCount(t)).toEqual({ ok: false, error: "Enter a whole number" });
+  });
+});
+
+describe("the figures form under a background refresh", () => {
+  it("keeps what was typed when only views, likes and the read time change", () => {
+    const before = figures({ views: 1200, likes: 90, fetchedAt: 1_000 });
+    const after = figures({ views: 1500, likes: 97, fetchedAt: 61_000 });
+    const was = draftsOf(before, null, null);
+    const typed = { ...was, hours: "654.2" };
+    // The refresh leaves the saved typed values alone, so the form's base is unchanged and nothing is reset.
+    expect(draftsOf(after, null, null)).toEqual(was);
+    expect(syncDrafts(typed, was, draftsOf(after, null, null)).hours).toBe("654.2");
+  });
+
+  it("keeps an edited field when a saved value changes underneath, and updates an untouched one", () => {
+    const was = draftsOf(figures(), null, null);
+    const now = draftsOf(figures({ watchHours: 10, newSubscribers: 4 }), "Pastor A", null);
+    const merged = syncDrafts({ ...was, hours: "654.2" }, was, now);
+    expect(merged.hours).toBe("654.2");
+    expect(merged.subs).toBe("4");
+    expect(merged.who).toBe("Pastor A");
+  });
+
+  it("shows each hint as visible text linked to its field", () => {
+    const html = renderToStaticMarkup(<FiguresForm figures={figures()} preacher={null} downtime={null} busy={false} onSave={async () => true} />);
+    expect(html).toContain('id="watch-hours-hint"');
+    expect(html).toContain('aria-describedby="watch-hours-hint"');
+    expect(html).toContain("YouTube says 1200");
   });
 });

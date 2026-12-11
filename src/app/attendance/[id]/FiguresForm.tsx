@@ -6,6 +6,24 @@ import { parseCount, parseHours, type Typed } from "@/lib/typedFigures";
 
 const text = (n: number | null) => (n === null ? "" : String(n));
 
+export type Drafts = { hours: string; subs: string; views: string; likes: string; who: string; down: string };
+
+/** The saved values as the text the fields show. Only what a person typed and saved: what YouTube reports never reaches the form's state. */
+export function draftsOf(figures: Pick<YouTubeFigures, "watchHours" | "newSubscribers" | "viewsTyped" | "likesTyped"> | null, preacher: string | null, downtime: string | null): Drafts {
+  return { hours: text(figures?.watchHours ?? null), subs: text(figures?.newSubscribers ?? null), views: text(figures?.viewsTyped ?? null), likes: text(figures?.likesTyped ?? null), who: preacher ?? "", down: downtime ?? "" };
+}
+
+/**
+ * When the saved values change underneath the form (a save, another device),
+ * a field takes the new value only if the person had not edited it; an
+ * edited field keeps what they typed.
+ */
+export function syncDrafts(drafts: Drafts, was: Drafts, now: Drafts): Drafts {
+  const next = { ...drafts };
+  for (const k of Object.keys(now) as (keyof Drafts)[]) if (drafts[k] === was[k]) next[k] = now[k];
+  return next;
+}
+
 interface Props {
   /** Null for a Mixlr service, which has only the preacher and the downtime. */
   figures: YouTubeFigures | null;
@@ -22,7 +40,12 @@ function Field({ id, label, value, onChange, error, hint, inputMode, maxLength }
       <label htmlFor={id} className="block text-sm text-[var(--muted)]">
         {label}
       </label>
-      <input id={id} value={value} onChange={(e) => onChange(e.target.value)} inputMode={inputMode} maxLength={maxLength} placeholder={hint} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} className="field w-full" />
+      <input id={id} value={value} onChange={(e) => onChange(e.target.value)} inputMode={inputMode} maxLength={maxLength} aria-invalid={error ? true : undefined} aria-describedby={[hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined} className="field w-full" />
+      {hint && (
+        <p id={`${id}-hint`} className="text-[13px] text-[var(--muted)]">
+          {hint}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="text-sm text-warn-fg">
           {error}
@@ -39,12 +62,16 @@ function Field({ id, label, value, onChange, error, hint, inputMode, maxLength }
  * bad one is told off without anything being sent.
  */
 export default function FiguresForm({ figures, preacher, downtime, busy, onSave }: Props) {
-  const [hours, setHours] = useState(text(figures?.watchHours ?? null));
-  const [subs, setSubs] = useState(text(figures?.newSubscribers ?? null));
-  const [views, setViews] = useState(text(figures?.viewsTyped ?? null));
-  const [likes, setLikes] = useState(text(figures?.likesTyped ?? null));
-  const [who, setWho] = useState(preacher ?? "");
-  const [down, setDown] = useState(downtime ?? "");
+  const incoming = draftsOf(figures, preacher, downtime);
+  const [base, setBase] = useState(incoming);
+  const [drafts, setDrafts] = useState(incoming);
+  if (JSON.stringify(base) !== JSON.stringify(incoming)) {
+    setBase(incoming);
+    setDrafts(syncDrafts(drafts, base, incoming));
+  }
+  const { hours, subs, views, likes, who, down } = drafts;
+  const set = (k: keyof Drafts) => (v: string) => setDrafts((d) => ({ ...d, [k]: v }));
+  const [setHours, setSubs, setViews, setLikes, setWho, setDown] = (["hours", "subs", "views", "likes", "who", "down"] as const).map(set);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   async function submit() {

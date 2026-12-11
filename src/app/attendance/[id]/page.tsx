@@ -326,7 +326,7 @@ export default function ServicePage() {
         {youtube && <EngagementActions figures={data.figures} canSend={data.telegramChat !== null} busy={busy} onCopy={() => void copyEngagement()} onSend={() => void sendEngagement()} />}
 
         <FiguresForm
-          key={JSON.stringify([data.figures, service.preacher, service.downtime])}
+          key={service.id}
           figures={data.figures}
           preacher={service.preacher}
           downtime={service.downtime}
