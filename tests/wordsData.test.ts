@@ -5,6 +5,8 @@ import kjv from "../src/data/kjv.json";
 import type { Word } from "../src/lib/wordTypes";
 import { buildWordIndex, normalizeWord, searchWords } from "../src/lib/wordSearch";
 import { wordQuery } from "../src/lib/wordInput";
+import { wordHeader, wordParts } from "../src/lib/wordFormat";
+import { MAX_MESSAGE_CHARS } from "../src/lib/format";
 
 const all = words as Word[];
 const byId = new Map(all.map((w) => [w.id, w]));
@@ -134,5 +136,93 @@ describe("words.json", () => {
     const t = performance.now();
     searchWords(index, "doonamiss");
     expect(performance.now() - t).toBeLessThan(100);
+  });
+});
+
+describe("words.json: Strong's entry and pronunciation", () => {
+  it("has G1391 as e-Sword lays it out", () => {
+    const w = byId.get("G1391")!;
+    expect(w.pron).toBe("dox'-ah");
+    expect(w.entry).toBe("From the base of G1380; glory (as very apparent), in a wide application (literal or figurative, objective or subjective): - dignity, glory(-ious), honour, praise, worship.");
+  });
+  it("has G26", () => {
+    const w = byId.get("G26")!;
+    expect(w.pron).toBe("ag-ah'-pay");
+    expect(w.entry).toBe("From G25; love, i.e. affection or benevolence; specially (plural) a love-feast: - (feast of) charity(-ably), dear, love.");
+  });
+  it("has H7307 with the source's own markers", () => {
+    const w = byId.get("H7307")!;
+    expect(w.pron).toBe("roo'-akh");
+    expect(w.entry).toMatch(/^From H7306; wind; by resemblance breath/);
+    expect(w.entry).toMatch(/: - air, anger, blast, breath, × cool, courage, mind, × quarter, × side, spirit\(-ual\), tempest, × vain, \(whirl-\) wind\(-y\)\.$/);
+  });
+  it("has G32 as one sentence, the derivation's bracket closed by the definition", () => {
+    expect(byId.get("G32")!.entry.normalize("NFC")).toBe('From ἀγγέλλω (probably derived from G71; compare G34) (to bring tidings); a messenger; especially an "angel"; by implication, a pastor: - angel, messenger.');
+  });
+  it("renders the pieces a part is missing as a sentence", () => {
+    // G2022: no definition, its "to pour upon" sits in the KJV field of the source.
+    expect(byId.get("G2022")!.entry.normalize("NFC")).toBe("From G1909 and χέω (to pour); to pour upon: - pour in.");
+    // H3969: "(Aramaic) corresponding to", a stray "}" in the source dropped.
+    expect(byId.get("H3969")!.entry).toBe("(Aramaic) corresponding to H3967; properly, a primitive numeral; a hundred; also as a multiplicative and a fraction: - hundred.");
+  });
+  it("has a Greek cross-reference to a Hebrew number as H", () => {
+    expect(byId.get("G2")!.entry).toBe("Of Hebrew origin (H175); Aaron, the brother of Moses: - Aaron.");
+  });
+  it("leaves out an editor's note", () => {
+    expect(byId.get("H269")!.entry).toBe("Irregular feminine of H251; a sister (used very widely [like H251], literally and figuratively): - (an-) other, sister, together.");
+    expect(byId.get("H2617")!.entry).not.toMatch(/corrected|lemma/);
+  });
+  it("has an entry free of markup and source notation, every cross-reference with its letter", () => {
+    for (const { id, entry: e } of all) {
+      expect(e, id).toBeTruthy();
+      expect(e, id).not.toMatch(/[<>{}\t\n]|:--|  |^\s|\s$/);
+      expect(e, id).not.toMatch(/: -$|[;:,]: -|\(\)/);
+      // An opening bracket or quote may start an entry ("(Aramaic) corresponding to ..."); other punctuation may not.
+      expect(e, id).not.toMatch(/^(?![("'‘“[])\p{P}/u);
+      expect(e, id).not.toMatch(/\b[GH]0\d|\b[GH]\d{5}|\b[GH]\b(?!\d)(?=\s*\d)/);
+    }
+  });
+  it("leaves Strong's own unlinked numbers as the source has them (checked: the source has no <strongsref> there)", () => {
+    expect(byId.get("G1548")!.entry).toBe("From G1537 and G1061; the same as 1547: - give in marriage.");
+    expect(byId.get("G2705")!.entry).toBe("From 2596 and 5368; to kiss earnestly: - kiss.");
+  });
+  it("has a plain pronunciation for every word", () => {
+    // Two pronunciations are printed with brackets in the source; they are Strong's, so they stay, named here.
+    const BRACKETED: Record<string, string> = { G1490: "i deh may'-(gheh)", H3239: "yaw-no'-akh or (with enclitic) Yanowchah yaw-no'-khaw" };
+    for (const w of all) {
+      expect(w.pron.trim(), w.id).not.toBe("");
+      expect(w.pron, w.id).not.toMatch(/[<>]/);
+      if (BRACKETED[w.id]) expect(w.pron).toBe(BRACKETED[w.id]);
+      else expect(w.pron, w.id).toMatch(/^[\p{L}'\- ]+$/u);
+    }
+  });
+  it("carries what Strong's printed outside the three elements, in the source's order", () => {
+    // A second ":--" inside the usage is a seam too.
+    expect(byId.get("G2384")!.entry).toBe("Of Hebrew origin (H3290); Jacob (i.e. Ja`akob), the progenitor of the Israelites: - also an Israelite: - Jacob.");
+    expect(byId.get("G3354")!.entry.normalize("NFC")).toBe("From G3358; to measure (i.e. ascertain in size by a fixed standard); by implication, to admeasure (i.e. allot by rule): - figuratively, to estimate: - measure, mete.");
+    // A usage that runs on past </kjv_def>.
+    expect(byId.get("G1511")!.entry).toBe("Present infinitive from G1510; to exist: - am, was. come, is, X lust after, X please well, there is, to be, was.");
+    // "Compare ..." after the usage.
+    expect(byId.get("G25")!.entry.normalize("NFC")).toBe("Perhaps from ἄγαν (much) [or compare H5689]; to love (in a social or moral sense): - (be-)love(-ed). Compare G5368.");
+    // A note after the usage, with Greek and cross-references inside it.
+    expect(byId.get("G1")!.entry.normalize("NFC")).toBe("Of Hebrew origin; the first letter of the alphabet; figuratively, only (from its use as a numeral) the first: - Alpha. Often used (usually ἄν, before a vowel) also in composition (as a contraction from G427) in the sense of privation; so, in many words, beginning with this letter; occasionally in the sense of union (as a contraction of G260).");
+    // An alternate form between the headword and the derivation.
+    expect(byId.get("G1632")!.entry.normalize("NFC")).toBe("Or (by variation) ἐκχύνω from G1537 and χέω (to pour); to pour forth; figuratively, to bestow: - gush (pour) out, run greedily (out), shed (abroad, forth), spill.");
+  });
+  it("has pinned numbers", () => {
+    expect(all.filter((w) => !w.entry.includes(": - "))).toHaveLength(1); // no KJV usage
+    expect(Math.max(...all.map((w) => w.entry.length))).toBe(1111); // H7725
+    expect(all.filter((w) => wordParts(w).length > 1).map((w) => w.id)).toEqual(["H7725"]);
+  });
+  it("keeps every part of every post inside the limit, with the header, and loses nothing", () => {
+    for (const w of all) {
+      const parts = wordParts(w);
+      const head = wordHeader(w) + "\n";
+      for (const p of parts) {
+        expect(p.length, w.id).toBeLessThanOrEqual(MAX_MESSAGE_CHARS);
+        expect(p.startsWith(head), w.id).toBe(true);
+      }
+      expect(parts.map((p) => p.slice(head.length)).join(" "), w.id).toBe(w.entry);
+    }
   });
 });

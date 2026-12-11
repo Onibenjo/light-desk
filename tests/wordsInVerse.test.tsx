@@ -4,7 +4,7 @@ import { WordsInVerse } from "../src/app/WordsInVerse";
 import type { PanelRow } from "../src/lib/versePanel";
 import type { Word } from "../src/lib/wordTypes";
 
-const word = (over: Partial<Word>): Word => ({ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agapē", strongs: "agape", meaning: "love, i.e. affection", kjv: "", count: 116, ...over });
+const word = (over: Partial<Word>): Word => ({ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agapē", strongs: "agape", meaning: "love, i.e. affection", kjv: "", pron: "", entry: "m", count: 116, ...over });
 const rows: PanelRow[] = [
   { gloss: "loved", word: word({}) },
   { gloss: "world", word: word({ id: "G2889", script: "κόσμος", translit: "kosmos", meaning: "orderly arrangement" }) },

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { postedGreek, tidy, buildWords, cleanMeaning, cleanGloss, verseWordOf, uniqueWords, subscriptionStart, type RawEntry } from "../src/lib/wordBuild";
+import { postedGreek, tidy, buildWords, cleanMeaning, composeEntry, cleanGloss, verseWordOf, uniqueWords, subscriptionStart, type RawEntry } from "../src/lib/wordBuild";
 
 const raw = (over: Partial<RawEntry>): RawEntry => ({ id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agápē", meaning: "love, i.e. affection or benevolence", kjv: "love, charity", ...over });
 
@@ -20,8 +20,8 @@ describe("tidy", () => {
 
 describe("buildWords", () => {
   it("builds a Greek word", () => {
-    expect(buildWords([raw({})], {}, { G26: 116 })).toEqual([
-      { id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agapē", strongs: "agápē", meaning: "love, i.e. affection or benevolence", kjv: "love, charity", count: 116 },
+    expect(buildWords([raw({ pron: " ag-ah'-pay ", entry: { derivation: "from G25;", definition: " love, i.e. affection or benevolence", usage: ":--love, charity" } })], {}, { G26: 116 })).toEqual([
+      { id: "G26", lang: "Greek", script: "ἀγάπη", translit: "agapē", strongs: "agápē", meaning: "love, i.e. affection or benevolence", kjv: "love, charity", count: 116, pron: "ag-ah'-pay", entry: "From G25; love, i.e. affection or benevolence: - love, charity" },
     ]);
   });
   it("uses the modern Hebrew spelling when there is one, Strong's when not", () => {
@@ -164,5 +164,40 @@ describe("subscriptionStart", () => {
     expect(subscriptionStart([row("NKO", "G3441=A-DSM"), row("K", "G4314=PREP"), row("K", "G4514=N-APM-LG")])).toBe(3);
     // A word of the other editions after it: not the end of the book.
     expect(subscriptionStart([...romans, row("NKO", "G0281=INJ-HEB")])).toBe(8);
+  });
+});
+
+describe("composeEntry", () => {
+  it("joins derivation, definition and usage the way e-Sword lays them out", () => {
+    expect(composeEntry({ derivation: "from the base of G1380;", definition: "glory (as very apparent), in a wide application (literal or figurative, objective or subjective)", usage: ":--dignity, glory(-ious), honour, praise, worship." }))
+      .toBe("From the base of G1380; glory (as very apparent), in a wide application (literal or figurative, objective or subjective): - dignity, glory(-ious), honour, praise, worship.");
+  });
+  it("takes a Hebrew usage that has no :-- in front", () => {
+    expect(composeEntry({ derivation: "from H7306;", definition: "wind; by resemblance breath", usage: "air, anger, blast, breath." }))
+      .toBe("From H7306; wind; by resemblance breath: - air, anger, blast, breath.");
+  });
+  it("reads right with a part missing", () => {
+    expect(composeEntry({ derivation: "", definition: "love, i.e. affection", usage: ":--love." })).toBe("Love, i.e. affection: - love.");
+    expect(composeEntry({ derivation: "a primitive root;", definition: "", usage: "create." })).toBe("A primitive root: - create.");
+    expect(composeEntry({ derivation: "from G25;", definition: "love", usage: "" })).toBe("From G25; love");
+    expect(composeEntry({ derivation: "", definition: "", usage: ":--and." })).toBe("And.");
+  });
+  it("collapses whitespace and never doubles punctuation at a seam", () => {
+    expect(composeEntry({ derivation: "from  G1;", definition: " a thing\n of note ", usage: ":-- thing." })).toBe("From G1; a thing of note: - thing.");
+    expect(composeEntry({ derivation: "of uncertain affinity", definition: "a thing", usage: "thing." })).toBe("Of uncertain affinity; a thing: - thing.");
+    expect(composeEntry({ derivation: "from G1;", definition: "a thing:", usage: ":--thing." })).toBe("From G1; a thing: - thing.");
+    expect(composeEntry({ derivation: "from G1;", definition: "bountifully;", usage: ":--liberally." })).toBe("From G1; bountifully: - liberally.");
+  });
+  it("drops the stray punctuation the source leaves in front of a derivation", () => {
+    expect(composeEntry({ derivation: "; from H1004;", definition: "a house", usage: "house." })).toBe("From H1004; a house: - house.");
+    expect(composeEntry({ derivation: "' a primitive root;", definition: "", usage: "melt." })).toBe("A primitive root: - melt.");
+  });
+  it("changes only a lower-case Latin first letter, and keeps an opening bracket", () => {
+    expect(composeEntry({ derivation: "(Aramaic) corresponding to H1;", definition: "", usage: "father." })).toBe("(Aramaic) corresponding to H1: - father.");
+    expect(composeEntry({ derivation: "ἀγάπη;", definition: "x", usage: "" })).toBe("ἀγάπη; x");
+  });
+  it("joins what follows the usage after it with a single space", () => {
+    expect(composeEntry({ derivation: "from G1;", definition: "love", usage: ":--love.", after: " Compare G2." })).toBe("From G1; love: - love. Compare G2.");
+    expect(composeEntry({ derivation: "", definition: "", usage: "", after: "See G2." })).toBe("See G2.");
   });
 });

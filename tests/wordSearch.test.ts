@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { normalizeWord, buildWordIndex, searchWords, wordById } from "../src/lib/wordSearch";
 import type { Word } from "../src/lib/wordTypes";
 
-const w = (id: string, translit: string, over: Partial<Word> = {}): Word => ({ id, lang: id[0] === "G" ? "Greek" : "Hebrew", script: "x", translit, strongs: translit, meaning: "m", kjv: "", count: 0, ...over });
+const w = (id: string, translit: string, over: Partial<Word> = {}): Word => ({ id, lang: id[0] === "G" ? "Greek" : "Hebrew", script: "x", translit, strongs: translit, meaning: "m", kjv: "", pron: "", entry: "m", count: 0, ...over });
 
 const WORDS = [
   w("G26", "agapē", { strongs: "agápē", script: "ἀγάπη", count: 116 }),

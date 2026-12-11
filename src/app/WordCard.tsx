@@ -5,7 +5,7 @@ import { PostPreview } from "./PostPreview";
 
 /**
  * A Greek or Hebrew word as it will read in the Mixlr chat, with the buttons
- * that copy it. The KJV line is for the operator's eyes and is never copied.
+ * that copy it. The whole of Strong's text, KJV usage included, is in the post.
  */
 export function WordCard({
   word,
@@ -28,7 +28,7 @@ export function WordCard({
     <section aria-label={`${word.translit} (${word.id})`} className="rise card overflow-hidden rounded-[1.25rem]">
       {parts.map((text, i) => (
         <div key={i} className={i > 0 ? "border-t border-ink-700/70" : undefined}>
-          <PostPreview text={text} header={header}>
+          <PostPreview text={text} header={header} asWritten>
             <div className="flex flex-wrap items-center gap-2">
               {many ? (
                 <button onClick={() => onCopyPart(i)} aria-current={copiedPart === i ? "true" : undefined} className={copiedPart === i ? "btn btn-primary" : "btn"}>
@@ -48,7 +48,6 @@ export function WordCard({
               )}
             </div>
           </PostPreview>
-          {i === 0 && word.kjv && <p className="-mt-3 px-5 pb-6 font-text text-sm text-[var(--muted)] sm:px-7">KJV translates it: {word.kjv}</p>}
         </div>
       ))}
     </section>

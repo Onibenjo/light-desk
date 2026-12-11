@@ -9,8 +9,8 @@ planned to install e-Sword on the Engagement PC and copy from it by hand. That
 is the same alt-tab-and-reformat loop the desk was built to remove for verses.
 
 This adds a word lookup to the desk's one box. The operator types the word as
-heard, and the chat post (the word in its own script, how it is said, and its
-meaning) is on the clipboard.
+heard, and the chat post (the word in its own script and its number, how it is
+written and said, and Strong's whole entry) is on the clipboard.
 
 ## Scope
 
@@ -62,20 +62,18 @@ alias. For a single word there are three outcomes:
 ### The word on screen
 
 The card shows the post exactly as it will read in Mixlr, using the existing
-part preview, and under it one line that is never copied:
-
-> KJV translates it: love, charity
-
-That line is how the operator checks it is the right word (agape or agapao,
-ruach or rea).
+part preview: line 1 large, the transliteration and the pronunciation small
+beneath it, then Strong's entry. (Until 2026-12-11 the card also showed a
+"KJV translates it" line that was never copied; the usage is now in the entry,
+so it is gone.)
 
 Two copy actions:
 
 - **Copy** (Enter on lookup; Enter again on the empty box copies it again, or
   the next part): the whole post.
-- **Copy word only** (`-` on the empty box): the first two lines, without the
-  meaning. For when the Pastor gives their own meaning and the operator wants
-  the spelling in the chat without contradicting the Pastor.
+- **Copy word only** (`-` on the empty box): lines 1 to 3, without the entry.
+  For when the Pastor gives their own meaning and the operator wants the
+  spelling in the chat without contradicting the Pastor.
 
 On a phone both are buttons. Neither is a letter key: the desk returns focus
 to the box after every copy, so a letter would swallow the start of the next
@@ -83,20 +81,41 @@ word.
 
 ### The post
 
+Laid out the way the church's team reads a word in e-Sword (decided
+2026-12-11 from the e-Sword entry for G1391):
+
 ```
-agapē (ἀγάπη)
-Greek · Strong's G26
-love, i.e. affection or benevolence
+δόξα G1391
+doxa
+dox'-ah
+From the base of G1380; glory (as very apparent), in a wide application (literal or figurative, objective or subjective): - dignity, glory(-ious), honour, praise, worship.
 ```
 
-- Line 1: transliteration, then the script in brackets.
-- Line 2: language, then the source and number. The language is `Greek`,
-  `Hebrew` or `Aramaic`.
-- Line 3 onward: the meaning, Strong's own definition, verbatim. Strong's
-  "derivation" and "KJV usage" fields are not posted.
+- Line 1: the word in its own script, a space, the Strong's id. Nothing else
+  depends on display order, so a Hebrew word reads the same as a Greek one.
+- Line 2: the transliteration (`translit`).
+- Line 3: Strong's pronunciation (`pron`); left out, with no blank line, when
+  the source has none.
+- Line 4: Strong's whole entry (`entry`): everything Strong's printed for the
+  word after its headword, in the source's order: an alternate form, the
+  derivation, the definition, `: - ` and the KJV usage (each `:--` in the
+  source is such a seam), then what follows the usage ("Compare G5368.", a
+  note, a usage that runs on), joined with single spaces. The build proves
+  it: the letters and digits of every entry equal those of its source. Cross-references
+  are written with their letter (`G1380`, `H7306`); Greek words inside the text
+  stay in Greek; the source's own `×` and `+` markers stay. The only edits are
+  joining the parts, dropping editing notes, a stray brace or leading
+  punctuation, and capitalising the first letter.
+- There is no count line and no language line. The count is left out because
+  Lightdesk's count from the KJV's Greek text (167 for G1391) differs from
+  e-Sword's (168).
+- **Copy word only** is lines 1 to 3.
 
-A post longer than `MAX_MESSAGE_CHARS` is split into parts with lines 1 and 2
-repeated, the same way a long passage is.
+A post longer than `MAX_MESSAGE_CHARS` is split into parts, each repeating
+lines 1 to 3; the entry is split at spaces.
+
+The short `meaning` stays in the data for the candidate list and Words in this
+verse; it is no longer posted.
 
 ### Words in this verse (second pull request)
 
@@ -112,10 +131,10 @@ listed once. Opening the panel copies nothing. While the panel is open the
 result card's Next verse, and its palette entry, are off: the panel's own Next
 verse steps it.
 
-A word picked this way carries the reference on line 2:
+A word picked this way carries the reference on line 1:
 
 ```
-Greek · Strong's G26 · John 3:16
+ἀγάπη G26 · John 3:16
 ```
 
 For a passage of several verses, or a whole chapter, the panel lists the first
@@ -217,8 +236,10 @@ type Word = {
   script: string;    // "ἀγάπη"
   translit: string;  // posted: "agapē"
   strongs: string;   // Strong's own transliteration, a search key only
-  meaning: string;   // Strong's definition, verbatim
-  kjv: string;       // "love, charity", shown and never posted
+  meaning: string;   // Strong's definition, verbatim; the list and Words in this verse show it
+  kjv: string;       // "love, charity"
+  pron: string;      // Strong's pronunciation, "ag-ah'-pay"; "" when the source has none
+  entry: string;     // everything Strong's printed for the word, as one line (derivation, definition, ": - ", usage, notes)
   count: number;     // occurrences in the Bible, for ranking
 };
 ```
@@ -271,7 +292,8 @@ and hook; the page only gains the routing and the key.
 Added to `docs/ui-copy.md`:
 
 - **word**: a Greek or Hebrew word that was looked up.
-- **meaning**: its Strong's definition.
+- **meaning**: its short Strong's definition, shown in the candidate list.
+- **entry**: the whole of Strong's text for a word, copied as the last line of the post.
 - **Words in this verse**: the panel.
 
 The interface never says "concordance" or "lexicon". "Strong's" appears only
@@ -292,8 +314,9 @@ ever acts, for the reason above.
   every word's own transliteration, nothing copies unless the spelling is an
   alias; every alias's spelling finds its word, except named exceptions.
 - `wordRoute`: what the box does with `agape`, `katallage`, `hi`, `G26`, `john`.
-- `wordFormat`: the three-line post; word only; with a reference; Aramaic
-  label; a long meaning split into parts with the header repeated.
+- `wordFormat`: the post (script and id, transliteration, pronunciation, entry); word only
+  (lines 1 to 3); with a reference on line 1; a Hebrew line 1; a long entry split into
+  parts with the header repeated.
 - `wordQuery`: `john`, `amp`, `rom 8 28` are left alone; `G26`, `h7307`, `agape`
   are words; two or more words are left alone. `wordKeyAction`: no letter key
   ever acts.
@@ -310,12 +333,36 @@ ever acts, for the reason above.
 
 ## Open risks
 
-- **Mixlr and the scripts.** Posting the script and the transliteration on one
-  line was chosen without a paste test. Hebrew is right to left with vowel
-  points and may reorder the line in the chat. Before the first service, paste
-  `agapē (ἀγάπη) - love · ruach (רוּחַ) - spirit, wind, breath` into Mixlr and
-  look at it on a phone and a laptop. If it breaks, line 1 becomes two lines,
-  transliteration then script, which is a change to `formatWord` only.
+- **Mixlr and the scripts.** Line 1 of a Hebrew word begins with right-to-left
+  script followed by the number (`רוּחַ H7307`), and the entry itself puts
+  Hebrew before a bracketed Bible reference in 102 entries (counted as a Hebrew
+  word, an optional `;` or `,`, then `(Book 1:2`; for example H2043 and
+  H1721: `Or הָרָרִי; (2 Samuel 23:11), ...`). A chat may display these out of
+  order. Nothing has been done about it and no invisible direction characters
+  are added: the post is as Strong's wrote it. Before the first service, paste
+  the two posts below (generated from `src/data/words.json`) into Mixlr and
+  look at them on a phone and a laptop. Only if they break is there anything
+  to change (for example the order of line 1), and that is a change to
+  `wordHeader` only, decided after the test is run.
+
+H7307:
+
+```
+רוּחַ H7307
+ruach
+roo'-akh
+From H7306; wind; by resemblance breath, i.e. a sensible (or even violent) exhalation; figuratively, life, anger, unsubstantiality; by extension, a region of the sky; by resemblance spirit, but only of a rational being (including its expression and functions): - air, anger, blast, breath, × cool, courage, mind, × quarter, × side, spirit(-ual), tempest, × vain, (whirl-) wind(-y).
+```
+
+H2043:
+
+```
+הֲרָרִי H2043
+harari
+hah-raw-ree'
+Or הָרָרִי; (2 Samuel 23:11), or הָארָרִי; (2 Samuel 23:34, last clause), apparently from H2042; a mountaineer: - Hararite.
+```
+
 - **By-ear misses.** The log will show how often a typed word finds nothing.
   The alias file is the first answer; AI help with spelling is a later
   decision, not part of this design.

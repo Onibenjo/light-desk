@@ -1,9 +1,18 @@
 import type { Word, WordLang } from "./wordTypes";
 import type { VerseWord } from "./verseWords";
 
+/** The parts of Strong's entry as readable text (`after`: what the source prints after the usage, "Compare G5368."): cross-references as "G1380" / "H7306",
+ *  Greek words in Greek, no markup, no editing notes. Whitespace may still be ragged. */
+export type EntryParts = { derivation: string; definition: string; usage: string; after?: string };
+
 /** `derivation` is the source's derivation element (Greek strongs_derivation,
- *  Hebrew source): never shown, only read to tell where the definition starts. */
-export type RawEntry = { id: string; lang: WordLang; script: string; translit: string; meaning: string; kjv: string; derivation?: string };
+ *  Hebrew source): never shown in `meaning`, only read to tell where the definition starts.
+ *  `pron` is Strong's pronunciation ("" when the source has none). `entry` carries the
+ *  the whole of Strong's text in parts, which `meaning` is cut from. */
+export type RawEntry = {
+  id: string; lang: WordLang; script: string; translit: string; meaning: string; kjv: string;
+  derivation?: string; pron?: string; entry?: EntryParts;
+};
 
 const ACCENTS = /[̀́̂͂]/g;
 
@@ -80,6 +89,29 @@ export function cleanMeaning(meaning: string, derivation = ""): string {
   return tidy(s);
 }
 
+/**
+ * Strong's entry as one line: derivation, definition, then ": - " and the KJV usage.
+ * Only joins: the parts' words are the source's, whitespace collapsed, a ":--" in front of
+ * the usage dropped and the first letter capitalised.
+ */
+export function composeEntry(parts: { derivation: string; definition: string; usage: string; after?: string }): string {
+  // A few Hebrew derivations open with a stray "; " or "' " where the source dropped the word before it.
+  const derivation = tidy(parts.derivation).replace(/^[;,.:']+\s*/, "");
+  const definition = tidy(parts.definition);
+  const usage = tidy(parts.usage).replace(/^(?::--|:-)\s*/, "");
+  let head: string;
+  if (derivation && definition) head = `${derivation}${/[;.:,]$/.test(derivation) ? "" : ";"} ${definition}`;
+  else if (derivation) head = usage ? derivation.replace(/;$/, "") : derivation;
+  else head = definition;
+  let text: string;
+  if (!head) text = usage;
+  else if (!usage) text = head;
+  else text = `${head.replace(/[:;,]$/, "")}: - ${usage}`;
+  const after = tidy(parts.after ?? "");
+  if (after) text = text ? `${text} ${after}` : after;
+  return text.replace(/^[a-z]/, (c) => c.toUpperCase());
+}
+
 function normaliseId(id: string): string {
   const m = /^([GH])0*(\d+)/i.exec(id.trim());
   return m ? `${m[1].toUpperCase()}${m[2]}` : id.trim();
@@ -96,7 +128,8 @@ export function buildWords(raw: RawEntry[], hebrewTranslit: Record<string, strin
     if (!meaning) continue;
     const strongs = tidy(r.translit);
     const translit = r.lang === "Greek" ? postedGreek(strongs) : hebrewTranslit[id] || strongs;
-    words.push({ id, lang: r.lang, script: tidy(r.script), translit, strongs, meaning, kjv, count: counts[id] ?? 0 });
+    const entry = composeEntry(r.entry ?? { derivation: r.derivation ?? "", definition: r.meaning, usage: kjv });
+    words.push({ id, lang: r.lang, script: tidy(r.script), translit, strongs, meaning, kjv, count: counts[id] ?? 0, pron: tidy(r.pron ?? ""), entry });
   }
   return words.sort((a, b) => {
     const [la, na] = idOrder(a.id);
