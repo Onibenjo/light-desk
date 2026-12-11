@@ -189,7 +189,7 @@ describe("PATCH /api/attendance/:id typed fields", () => {
     expect((await attendance.findService(1, id))?.figures?.watchHours).toBeNull();
   });
 
-  it.each([["654,2"], [-1], [12.34], ["abc"], ["654.2"], [true]])("refuses watch time %j and saves nothing", async (bad) => {
+  it.each([["654,2"], [-1], [12.34], ["abc"], ["654.2"], [true], [1e300], [1_000_000.1]])("refuses watch time %j and saves nothing", async (bad) => {
     const id = await youtubeService();
     const res = await one.PATCH(patch({ watchHours: bad, newSubscribers: 9, preacher: "Pastor A" }), ctx(id));
     expect(res.status).toBe(400);
@@ -201,7 +201,7 @@ describe("PATCH /api/attendance/:id typed fields", () => {
 
   it.each(["newSubscribers", "viewsTyped", "likesTyped"])("refuses a %s that is not a whole number", async (field) => {
     const id = await youtubeService();
-    for (const bad of [1.5, -1, "5", "abc"]) {
+    for (const bad of [1.5, -1, "5", "abc", 1e300]) {
       const res = await one.PATCH(patch({ [field]: bad }), ctx(id));
       expect(res.status).toBe(400);
       expect((await res.json()).error).toBe("Enter a whole number");
@@ -322,5 +322,39 @@ describe("POST /api/attendance/:id/engagement", () => {
     expect((await engagement.POST(new Request("http://x", { method: "POST" }), ctx(9999))).status).toBe(404);
     session.role = null;
     expect((await engagement.POST(new Request("http://x", { method: "POST" }), ctx(1))).status).toBe(401);
+  });
+});
+
+describe("another branch's services", () => {
+  async function otherBranchService(): Promise<number> {
+    const branches = await import("../src/db/branches");
+    const other = await branches.createBranch({ name: "CLC Lagos", churchPin: "lagos-church-1", adminPin: null });
+    if (typeof other === "string") throw new Error(other);
+    const [r] = await attendance.recordYouTube(other.id, [{ id: "vid2", title: "Lagos Service", live: true, startedAt: at("16:24"), viewers: 9, views: 1, likes: 1 }], at("16:25"));
+    await attendance.recordYouTube(other.id, [], at("16:40"));
+    return r.serviceId;
+  }
+
+  it("is not readable or writable through the routes", async () => {
+    const id = await otherBranchService();
+    stubNetwork({ status: 200, body: videoDoc("250") });
+    const req = () => new Request("http://x", { method: "POST" });
+    expect((await one.PATCH(patch({ watchHours: 5 }), ctx(id))).status).toBe(404);
+    expect((await one.GET(new Request("http://x"), ctx(id))).status).toBe(404);
+    expect((await engagement.GET(req(), ctx(id))).status).toBe(404);
+    await telegramDb.startLink(1, "ABCDEFGH", Date.now());
+    await telegramDb.applyCodes([{ code: "ABCDEFGH", chatId: "-100", chatTitle: "Media team" }], Date.now());
+    expect((await engagement.POST(req(), ctx(id))).status).toBe(404);
+    expect((await attendance.findService(2, id))?.figures?.watchHours).toBeNull();
+  });
+
+  it("never appears among a branch's partners", async () => {
+    const other = await otherBranchService();
+    const mixlr = await mixlrService();
+    const order = await (await import("../src/db/setlists")).createSetlist(1, "Sunday");
+    await attendance.linkSetlist(1, mixlr, order.id);
+    const body = (await (await one.GET(new Request("http://x"), ctx(mixlr))).json()) as ServiceDetail;
+    expect(body.partners.map((p) => p.service.id)).not.toContain(other);
+    expect(body.partners).toEqual([]);
   });
 });

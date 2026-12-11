@@ -47,10 +47,11 @@ export async function GET(_req: Request, { params }: Context) {
 const TYPED = ["watchHours", "newSubscribers", "viewsTyped", "likesTyped", "preacher", "downtime"] as const;
 const COUNTS = ["newSubscribers", "viewsTyped", "likesTyped"] as const;
 const TEXT_LIMIT = 120;
+const MAX_HOURS = 1_000_000;
 const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
 
 /** Hours with at most one decimal place, as a JSON number (a string, even "654.2", is refused). */
-const isHours = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && Math.round(v * 10) / 10 === v;
+const isHours = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_HOURS && Math.round(v * 10) / 10 === v;
 
 /** Checks every typed field in the body before any is saved: the fields, or the sentence for the first one that is wrong. */
 function typedFields(body: Record<string, unknown>): TypedFields | string {
@@ -62,7 +63,7 @@ function typedFields(body: Record<string, unknown>): TypedFields | string {
   for (const k of COUNTS) {
     const v = body[k];
     if (v === undefined) continue;
-    if (v !== null && !(typeof v === "number" && Number.isInteger(v) && v >= 0)) return "Enter a whole number";
+    if (v !== null && !(typeof v === "number" && Number.isSafeInteger(v) && v >= 0)) return "Enter a whole number";
     fields[k] = v;
   }
   for (const k of ["preacher", "downtime"] as const) {
