@@ -6,7 +6,7 @@
 
 ## Goal
 
-An operator who knows only the English word types it into the search box (`glory`) and gets the Greek and Hebrew words the KJV translates that way: doxa G1391, kavod H3519 and so on. They don't need to find a verse first. Copying works as it does today, in the e-Sword layout.
+An operator who knows only the English word types it into the search box (`glory`) and gets the Greek and Hebrew words that English stands for in the verse data: doxa G1391, kavod H3519 and so on. They don't need to find a verse first. Copying works as it does today, in the e-Sword layout.
 
 Today the box matches only transliterations, Strong's numbers and aliases. An English word gets look-alike spellings, which are usually noise, and the only way to the right word is a verse plus the "Words in this verse" panel.
 
@@ -29,6 +29,7 @@ Today the box matches only transliterations, Strong's numbers and aliases. An En
 ```
 
 - **Shape:** `Record<string, [id: string, count: number][]>`, keyed by an English word in lowercase a–z.
+- **Source of the English:** the English in `verseWords.json` is STEPBible's word-for-word gloss (the "word for word" in `docs/ui-copy.md`), not the KJV's wording, so the counts mean "how often this word is glossed with this English", and the row label says "English", not "KJV".
 - **Counting:** for every verse word `[gloss, id]` in `verseWords.json`, lowercase the gloss and split it into runs of `[a-z]+`.
   - If the gloss has more than one word, drop the filler words below.
   - If the gloss is one word, keep it even when it is a filler word, so "the" on its own still counts.
@@ -56,7 +57,7 @@ The counting is a pure function `countEnglish(verses: VerseWords): EnglishIndex`
 
 ### KJV endings
 
-The verse data's English is modern ("loves", "believes"), but operators may type KJV forms. On the device, when the typed word is not itself an index key, try these in order and use the first that is a key:
+The verse data's English (STEPBible's word-for-word gloss, not the KJV's wording) is modern ("loves", "believes"), but operators may type KJV forms. On the device, when the typed word is not itself an index key, try these in order and use the first that is a key:
 
 1. **Irregular forms:** hath → has, doth → does, saith → says.
 2. **-eth → -s:** loveth → loves, believeth → believes, giveth → gives.
@@ -91,7 +92,7 @@ Input in Greek or Hebrew script skips step 2.
 `WordCandidates.tsx` renders English rows the same way as other rows: transliteration and script, language, short meaning. It adds one line:
 
 ```
-KJV “glory” · 146×
+English “glory” · 146×
 ```
 
 Rows found only by spelling are unchanged. The heading stays "Possible words". Option 0, "Search verses for “glory” instead", stays.
@@ -135,13 +136,13 @@ Rows found only by spelling are unchanged. The heading stays "Possible words". O
   - a malformed `english` loads, with English off;
   - an entry with a bad shape is skipped.
 - **`tests/wordCandidates.test.tsx`**:
-  - the `KJV “glory” · 146×` line renders on English rows;
+  - the `English “glory” · 146×` line renders on English rows;
   - rows found only by spelling are unchanged.
 
 ### Docs
 
 - **`README.md`** and **`PRODUCT.md`**: one line each on looking up a word by its English.
-- **`docs/ui-copy.md`**: the `KJV “…” · N×` line.
+- **`docs/ui-copy.md`**: the `English “…” · N×` line, which uses the same English as "word for word".
 - **`src/lib/whatsNew.ts`**: one new entry, "Type an English word like “glory” to find the Greek and Hebrew behind it."
 
 ## Out of scope
