@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { panelRows, panelPage, verseSpan, stepVerse, verseLabel } from "../src/lib/versePanel";
 import type { Word } from "../src/lib/wordTypes";
 
-const word = (id: string): Word => ({ id, lang: "Greek", script: "x", translit: id, strongs: id, meaning: "m", kjv: "", count: 1 });
+const word = (id: string): Word => ({ id, lang: "Greek", script: "x", translit: id, strongs: id, meaning: "m", kjv: "", pron: "", entry: "m", count: 1 });
 const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ gloss: `g${i + 1}`, word: word(`G${i + 1}`) }));
 
 describe("panelRows", () => {

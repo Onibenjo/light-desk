@@ -28,7 +28,8 @@ The words the interface uses, so every screen says the same thing the same way. 
 | verse, passage, chapter | Bible text; a passage is a range | |
 | word | a Greek or Hebrew word that was looked up | term, entry |
 | word for word | the English beside each word in Words in this verse: one English word or phrase for one Greek or Hebrew word, so it may differ from the translation on screen | interlinear, concordance, lexicon |
-| meaning | a word's definition, copied as the third line of its post | definition, gloss |
+| meaning | a word's short definition, shown in the candidate list and in Words in this verse | definition, gloss |
+| entry | Strong's whole text for a word (derivation, definition and KJV usage), copied as the last line of its post | article |
 | song | a songbook entry | track, hymn |
 | section | one numbered part of a song, copied as one Mixlr post | verse (ambiguous with Bible verses), slide |
 | message | one entry in the engagement library | announcement (that is one section of the library) |
@@ -84,7 +85,7 @@ The code does not follow this sheet. Identifiers, files, routes and API paths st
 | Pasted setlist with no songs | Couldn't find any songs |
 | Pasted order that will overwrite one | This will replace the existing order |
 | Songs left out of a saved order | Not in song bank yet |
-| Copying only the first two lines of a word's post | Copy word only |
+| Copying only the first three lines of a word's post (without the entry) | Copy word only |
 | Sending a typed word to the verse lookup instead | Search verses for “…” instead (the word in the quotes) |
 | Panel listing the Greek or Hebrew words behind the verse on screen | Words in this verse |
 | Showing the next nine words in that panel | Next nine |

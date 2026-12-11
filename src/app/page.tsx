@@ -863,7 +863,7 @@ export default function Desk() {
     if (wordView?.kind === "card") {
       const { word } = wordView;
       list.push({ id: "word-again", title: "Copy the word again", group: wordLabel(word), keywords: ["copy again", "greek", "hebrew", "clipboard"], run: () => copyNextPart(wordView) });
-      list.push({ id: "word-only", title: "Copy word only", group: wordLabel(word), keywords: ["without the meaning", "greek", "hebrew", "clipboard"], run: () => copyCard(wordView, { only: true }) });
+      list.push({ id: "word-only", title: "Copy word only", group: wordLabel(word), keywords: ["without the entry", "greek", "hebrew", "clipboard"], run: () => copyCard(wordView, { only: true }) });
     }
     // The palette prints the group before the title, so "Go to" is said once, there.
     list.push({ id: "tab-verses", title: "Verses", group: "Go to", keywords: ["go to verses", "bible", "scripture"], run: () => { setTab("verses"); refocus(); } });

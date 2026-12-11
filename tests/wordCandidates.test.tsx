@@ -4,7 +4,7 @@ import { WordCandidates } from "../src/app/WordCandidates";
 import type { Word } from "../src/lib/wordTypes";
 import type { WordMatch } from "../src/lib/wordSearch";
 
-const word = (over: Partial<Word>): Word => ({ id: "G1411", lang: "Greek", script: "δύναμις", translit: "dynamis", strongs: "dunamis", meaning: "force", kjv: "", count: 119, ...over });
+const word = (over: Partial<Word>): Word => ({ id: "G1411", lang: "Greek", script: "δύναμις", translit: "dynamis", strongs: "dunamis", meaning: "force", kjv: "", pron: "", entry: "m", count: 119, ...over });
 const matches: WordMatch[] = [
   { word: word({}), rank: "close" },
   { word: word({ id: "G1410", script: "δύναμαι", translit: "dynamai", meaning: "to be able" }), rank: "close" },
