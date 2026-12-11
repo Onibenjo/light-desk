@@ -404,16 +404,19 @@ describe("posting reports", () => {
         await service();
         const { bot, calls } = fakeBot();
         await delivery.deliverReports(at("16:40"), bot);
-        await attendance.recordYouTube(1, [later(120)], at("16:45"));
-        const [back] = await delivery.deliverReports(at("16:50"), bot);
+        // On air long enough that the 17:00 mark has a reading at or after it: an update would be due for an unposted group.
+        for (let m = 30; m <= 65; m += 5) {
+          await attendance.recordYouTube(1, [later(100 + m)], at(`${String(16 + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`));
+        }
+        const [back] = await delivery.deliverReports(at("17:05"), bot);
         expect(back.updates).toEqual([]);
         expect(back.posted).toEqual([]);
         expect(calls.map((c) => c.kind)).toEqual(["send", "edit"]);
         expect(calls[1]).toMatchObject({ kind: "edit", messageId: 100 });
         expect(calls[1].html).toContain("YOUTUBE ALL STATS");
         expect(calls[1].html).toContain(delivery.BACK_ON_AIR);
-        await attendance.recordYouTube(1, [], at("16:55"));
-        await delivery.deliverReports(at("17:00"), bot);
+        await attendance.recordYouTube(1, [], at("17:10"));
+        await delivery.deliverReports(at("17:15"), bot);
         expect(calls.map((c) => c.kind)).toEqual(["send", "edit", "edit"]);
         expect(calls[2].html).not.toContain(delivery.BACK_ON_AIR);
         expect(calls[2].html).toContain("YOUTUBE ALL STATS");
