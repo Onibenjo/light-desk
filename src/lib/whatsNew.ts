@@ -18,8 +18,6 @@ export type WhatsNewNote = {
 };
 
 export const WHATS_NEW: WhatsNewNote = {
-  id: "youtube-attendance-2026-12",
-  text: "New: Attendance now counts the people watching on YouTube as well as Mixlr, and can write the YouTube engagement report for you.",
-  href: "/attendance",
-  linkLabel: "Open Attendance",
+  id: "english-word-lookup-2026-12",
+  text: "New: Type an English word like “glory” to find the Greek and Hebrew behind it.",
 };

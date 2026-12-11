@@ -18,8 +18,8 @@ describe("the current what's-new note", () => {
   });
 
   it("names the feature in the operator's terms, not the code's", () => {
-    expect(WHATS_NEW.id).toBe("youtube-attendance-2026-12");
-    expect(WHATS_NEW.text).toContain("watching on YouTube");
+    expect(WHATS_NEW.id).toBe("english-word-lookup-2026-12");
+    expect(WHATS_NEW.text).toContain("“glory”");
     expect(WHATS_NEW.text).not.toMatch(/API|quota/i);
   });
 
@@ -30,8 +30,8 @@ describe("the current what's-new note", () => {
     expect(WHATS_NEW.text.toLowerCase()).not.toContain("oops");
   });
 
-  it("links to the Attendance page", () => {
-    expect(WHATS_NEW.href).toBe("/attendance");
-    expect(WHATS_NEW.linkLabel).toBe("Open Attendance");
+  it("needs no link: the search box is where it is used", () => {
+    expect(WHATS_NEW.href).toBeUndefined();
+    expect(WHATS_NEW.linkLabel).toBeUndefined();
   });
 });

@@ -29,6 +29,13 @@ describe("the word candidates", () => {
     expect(t.indexOf("to be able")).toBeLessThan(t.indexOf("Search verses"));
   });
 
+  it("marks a word found through its English, and only that word", () => {
+    const t = text(render([{ word: word({ id: "G1391", translit: "doxa" }), rank: "english", english: { word: "glory", count: 146 } }, ...matches]));
+    expect(t).toContain("English “glory” · 146×");
+    expect(t.split("English “")).toHaveLength(2);
+    expect(text(render())).not.toContain("English “");
+  });
+
   it("cuts a long meaning", () => {
     const t = text(render([{ word: word({ meaning: "x".repeat(200) }), rank: "close" }]));
     expect(t).toContain("x".repeat(79) + "…");

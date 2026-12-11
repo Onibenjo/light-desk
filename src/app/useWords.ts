@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Word } from "@/lib/wordTypes";
+import { parseEnglish } from "@/lib/englishWords";
 import { buildWordIndex, searchWords, wordById, type WordIndex, type WordMatch } from "@/lib/wordSearch";
 
 export type WordsState = "loading" | "ready" | "failed";
@@ -35,7 +36,7 @@ export async function fetchWordIndex(fetcher: typeof fetch = fetch): Promise<Wor
   ) {
     throw new WordsLoadError(res.status);
   }
-  return buildWordIndex(body.words as Word[], body.aliases as Record<string, string>);
+  return buildWordIndex(body.words as Word[], body.aliases as Record<string, string>, parseEnglish("english" in body ? body.english : null));
 }
 
 /** Starts after the first paint has had its moment, so it never competes with the first verse. */

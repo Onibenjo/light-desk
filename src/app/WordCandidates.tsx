@@ -25,7 +25,7 @@ export function WordCandidates({
       <h2 className="eyebrow flex items-center gap-2">
         <span className="tally" /> Possible words
       </h2>
-      {matches.map(({ word }, i) => (
+      {matches.map(({ word, english }, i) => (
         <button
           key={word.id}
           onClick={() => onPick(word)}
@@ -38,6 +38,11 @@ export function WordCandidates({
               {word.translit} <span className="text-ink-400">{word.script}</span>
             </span>
             <span className="mt-1 block font-mono text-[11px] tracking-[0.14em] text-[var(--muted)] uppercase">{word.lang}</span>
+            {english && (
+              <span className="mt-1 block font-text text-sm text-ink-400">
+                English “{english.word}” · {english.count}×
+              </span>
+            )}
             <span className="mt-1 block font-text text-sm text-ink-400">{short(word.meaning)}</span>
           </span>
           <Icon name="forward" className="h-5 w-5 text-ink-500 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-ink" />

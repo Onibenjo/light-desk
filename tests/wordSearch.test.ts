@@ -97,3 +97,85 @@ describe("wordById", () => {
     expect(wordById(index, "G99999")).toBeNull();
   });
 });
+
+describe("searchWords by English", () => {
+  const more = [
+    ...WORDS,
+    w("G1391", "doxa", { count: 165 }),
+    w("H3519", "kavod", { count: 176 }),
+    w("H157", "ahav", { count: 208 }),
+    w("G2192", "echō", { count: 708 }),
+    w("G1325", "didōmi", { count: 413 }),
+    w("G4413", "prōtos", { count: 104 }),
+    w("G1412", "dynamoō", { count: 2 }),
+  ];
+  const english = {
+    glory: [["G1391", 146], ["H3519", 113]] as [string, number][],
+    loves: [["H157", 33]] as [string, number][],
+    love: [["G26", 105]] as [string, number][],
+    has: [["G2192", 49]] as [string, number][],
+    give: [["G1325", 9]] as [string, number][],
+    best: [["G4413", 2]] as [string, number][],
+    dunamis: [["G1412", 3], ["G1411", 1]] as [string, number][],
+    ghost: [["G9999", 4], ["H7307", 1]] as [string, number][],
+    logos: [["G3056", 1]] as [string, number][],
+  };
+  const en = buildWordIndex(more, { dunamis: "G1411" }, english);
+  const first = (input: string) => searchWords(en, input).matches[0];
+
+  it("lists the words an English word stands for first, most-used first, and copies none", () => {
+    const r = searchWords(en, "glory");
+    expect(r.matches.slice(0, 2).map((m) => `${m.word.id}:${m.rank}`)).toEqual(["G1391:english", "H3519:english"]);
+    expect(r.matches[0].english).toEqual({ word: "glory", count: 146 });
+    expect(r.exact).toBeNull();
+  });
+
+  it("ignores capitals and punctuation around the word", () => {
+    for (const input of ["Glory", "GLORY", "glory,", "“glory”"]) expect(first(input).word.id).toBe("G1391");
+  });
+
+  it("understands KJV endings, but never folds a word the English has", () => {
+    expect(first("loveth").word.id).toBe("H157");
+    expect(first("loveth").english?.word).toBe("loves");
+    expect(first("hath").word.id).toBe("G2192");
+    expect(first("lovest").word.id).toBe("G26");
+    expect(first("givest").word.id).toBe("G1325");
+    expect(first("best").english).toEqual({ word: "best", count: 2 });
+  });
+
+  it("keeps a pinned alias first and lists it once, marked when the English found it too", () => {
+    const r = searchWords(en, "dunamis");
+    expect(r.exact?.id).toBe("G1411");
+    expect(r.matches[0].word.id).toBe("G1411");
+    expect(r.matches[0].english).toEqual({ word: "dunamis", count: 1 });
+    expect(r.matches[1].word.id).toBe("G1412");
+    expect(r.matches.filter((m) => m.word.id === "G1411")).toHaveLength(1);
+  });
+
+  it("puts spelling matches after the English ones, without repeating a word", () => {
+    const r = searchWords(en, "logos");
+    expect(r.matches[0]).toMatchObject({ rank: "english", english: { word: "logos", count: 1 } });
+    expect(r.matches[0].word.id).toBe("G3056");
+    expect(r.matches.filter((m) => m.word.id === "G3056")).toHaveLength(1);
+    expect(r.matches.slice(1).every((m) => m.rank !== "english")).toBe(true);
+  });
+
+  it("stops at nine when the English alone fills the list", () => {
+    const nine = buildWordIndex(more, {}, { agap: more.slice(0, 9).map((x) => [x.id, 1] as [string, number]) });
+    const r = searchWords(nine, "agap");
+    expect(r.matches).toHaveLength(9);
+    expect(r.matches.every((m) => m.rank === "english")).toBe(true);
+  });
+
+  it("drops an English entry for a word the list lacks", () => {
+    expect(searchWords(en, "ghost").matches.map((m) => m.word.id)).toEqual(["H7307"]);
+  });
+
+  it("skips the English for Greek or Hebrew script, and without English data searches as before", () => {
+    const scripted = buildWordIndex(more, {}, { "ἀγάπη": [["G25", 1]] });
+    expect(searchWords(scripted, "ἀγάπη").matches.every((m) => m.rank !== "english")).toBe(true);
+    for (const input of ["agape", "doonamis", "ruak", "bara", "logos"]) {
+      expect(searchWords(buildWordIndex(WORDS, { dunamis: "G1411" }, {}), input)).toEqual(searchWords(index, input));
+    }
+  });
+});

@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { buildWords, cleanMeaning, subscriptionStart, tidy, uniqueWords, verseWordOf, type EntryParts, type RawEntry } from "../src/lib/wordBuild.ts";
 import { BOOKS } from "../src/lib/books.ts";
 import type { VerseWord, VerseWords } from "../src/lib/verseWords.ts";
+import { countEnglish } from "../src/lib/englishWords.ts";
 
 type SourceFile = { repo: string; path: string; commit: string; blob: string };
 
@@ -443,6 +444,15 @@ console.log(`${all.length - none} verses with words, ${none} verses with none, $
 console.log(`subscriptions left out: ${verses.subscriptions.join("; ")}`);
 console.log(`verses in each book: ${verses.data.map((ch, b) => `${BOOKS[b].usfm} ${ch.flat().length}`).join(", ")}`);
 console.log(`verseWords.json ${statSync(verseFile).size} bytes, ${gzipSync(readFileSync(verseFile)).length} gzipped`);
+
+// englishWords.json: each English word of the verse data → the words it stands for, most-used first.
+const english = countEnglish(verses.data);
+const known = new Set(words.map((w) => w.id));
+const unknown = Object.values(english).flat().find(([id]) => !known.has(id));
+if (unknown) throw new Error(`englishWords.json names ${unknown[0]}, which words.json lacks`);
+const englishFile = join(import.meta.dirname, "../src/data/englishWords.json");
+writeFileSync(englishFile, "{\n" + Object.entries(english).map(([k, v]) => JSON.stringify(k) + ":" + JSON.stringify(v)).join(",\n") + "\n}\n");
+console.log(`englishWords.json ${Object.keys(english).length} English words, ${statSync(englishFile).size} bytes, ${gzipSync(readFileSync(englishFile)).length} gzipped`);
 if (none <= 40) {
   verses.data.forEach((ch, b) => ch.forEach((vs, c) => vs.forEach((v, i) => v.length === 0 && console.log(`  no words: ${BOOKS[b].name} ${c + 1}:${i + 1}`))));
 }
