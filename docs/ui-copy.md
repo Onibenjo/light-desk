@@ -47,14 +47,15 @@ The words the interface uses, so every screen says the same thing the same way. 
 | branch | one church location using the desk, with its own PINs, service orders and log. The name shown is the branch's own, e.g. CLC Ilorin | church (ambiguous with the denomination), site, campus, tenant |
 | Branch settings | the page at /branch where a branch sets its own values (emails, accounts, service times) for `{key}` tokens in shared messages | profile, config |
 | All branches / `<name>` only | who can use a library message: every branch (shared; any branch admin may edit it), or only the named branch | public, private, global, local |
-| attendance | the record of how many people listened on Mixlr at each service; the page at /attendance | analytics, stats, metrics |
-| service | one broadcast on the branch's Mixlr channel, as attendance records it. Named by its Mixlr title | event, stream, broadcast (in the UI), session |
+| attendance | the record of how many people listened on Mixlr or watched on YouTube at each service; the page at /attendance | analytics, stats, metrics |
+| service | one broadcast on the branch's Mixlr or YouTube channel, as attendance records it. Named by its Mixlr or YouTube title; tagged `Mixlr` or `YouTube` | event, stream, broadcast (in the UI), session |
 | listeners, listening | the people Mixlr counts on the channel at one moment | users, viewers, online, audience |
 | reading | one listener count at one time. "Half-hour reading" for the ones the report uses | sample, data point, poll, log entry |
 | average, peak | the mean of a service's half-hour readings; the highest of all its readings | mean, max, high |
 | on air, live | the channel is broadcasting now. "On air now" labels the service being recorded; "live" describes the channel, as Mixlr does | streaming, online |
 | Mixlr channel | where a branch broadcasts, written as its address: clc-ilorin.mixlr.com | stream, account, page, slug |
 | report | the attendance text copied for WhatsApp | summary, export |
+| engagement report | the YouTube figures (views, watch time, subscribers, likes) copied for WhatsApp or sent to Telegram, headed with the branch's report name | analytics, stats report |
 | network PIN | the PIN that opens /branches to add or rename a branch and change its PINs | super admin PIN, master PIN |
 
 The interface never says "concordance" or "lexicon". "Strong's" appears only as the name of the source.

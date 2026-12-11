@@ -29,6 +29,7 @@ A multi-branch tool for Citizens of Light Church only, not a product for the mar
 - Verse text comes from Bible sources: bundled public-domain KJV, a cache, YouVersion, API.Bible, and a BibleGateway fallback. The AI's job is to turn a description ("walk on snakes and not be bitten") into a reference. Only when every source fails does it quote a verse from memory, and that text is shown with a red warning and never copied automatically.
 - The output format is the church's own: reference on line 1, full translation name on line 2, then one numbered verse per line, split into parts at the Mixlr message limit.
 - The engagement library is the engagement document, section by section, with the church's own voice intact.
+- Attendance counts the congregation on both platforms, Mixlr listeners and YouTube live viewers, read every five minutes and reported in the church's own format. A YouTube service also writes the weekly engagement report from the viewer figures plus the watch time and new subscribers someone types in from YouTube Studio.
 
 ## Operating Context
 

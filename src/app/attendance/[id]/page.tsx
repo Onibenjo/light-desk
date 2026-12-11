@@ -8,9 +8,15 @@ import PageShell from "../../PageShell";
 import Problem from "../../Problem";
 import Toast, { copyText, useToast } from "../../Toast";
 import { useArmed } from "../../useArmed";
+import EngagementActions from "./EngagementActions";
+import FiguresForm from "./FiguresForm";
 import { failureFrom, getJson, OFFLINE, type Failure } from "@/lib/apiError";
-import { attendanceReport, formatClock, formatDay, STALE_MS } from "@/lib/attendance";
+import { formatClock, formatDay, STALE_MS } from "@/lib/attendance";
 import { isServiceDetail, type ServiceDetail } from "@/lib/attendanceView";
+import { combinedReport, engagementReport, engagementReady, shownLikes, shownViews } from "@/lib/attendanceReports";
+import type { YouTubeFigures } from "@/db/attendance";
+
+const isFigures = (v: unknown): v is YouTubeFigures => typeof v === "object" && v !== null && "views" in v && "likes" in v;
 
 type PageState = { kind: "loading" } | { kind: "loaded"; data: ServiceDetail } | { kind: "failed"; failure: Failure };
 
@@ -112,6 +118,90 @@ export default function ServicePage() {
     }
   }
 
+  /** The video's views and likes read from YouTube just now; what the page already has when that fails. */
+  async function freshFigures(youtubeId: number, fallback: YouTubeFigures | null): Promise<YouTubeFigures | null> {
+    try {
+      const res = await fetch(`/api/attendance/${encodeURIComponent(String(youtubeId))}/engagement`);
+      if (!res.ok) return fallback;
+      const body = (await res.json().catch(() => null)) as { figures?: unknown } | null;
+      return isFigures(body?.figures) ? body.figures : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  async function copyReport() {
+    if (!data) return;
+    const members = [{ service: data.service, marks: data.marks, summary: data.summary, figures: data.figures }, ...data.partners].sort((a, b) => a.service.startedAt - b.service.startedAt || a.service.id - b.service.id);
+    const mixlr = members.find((m) => m.service.platform === "mixlr");
+    const tube = members.find((m) => m.service.platform === "youtube");
+    const figs = tube ? await freshFigures(tube.service.id, tube.figures) : null;
+    const text = combinedReport({
+      title: members[0].service.title,
+      branch: data.branch,
+      startedAt: members[0].service.startedAt,
+      mixlr: mixlr ? { marks: mixlr.marks, summary: mixlr.summary } : null,
+      youtube: tube ? { marks: tube.marks, summary: tube.summary, views: figs ? shownViews(figs) : null, likes: figs ? shownLikes(figs) : null } : null,
+      downtime: data.service.downtime ?? data.partners.find((p) => p.service.downtime)?.service.downtime ?? null,
+    });
+    const ok = await copyText(text);
+    showToast(ok ? "Copied the attendance report — paste in WhatsApp" : "Couldn't copy — try again", ok ? "ok" : "err");
+  }
+
+  async function copyEngagement() {
+    if (!data) return;
+    const figs = await freshFigures(data.service.id, data.figures);
+    const views = figs ? shownViews(figs) : null;
+    const likes = figs ? shownLikes(figs) : null;
+    if (!figs || !engagementReady(figs) || views === null || likes === null || figs.watchHours === null || figs.newSubscribers === null) {
+      showToast("Type the watch time and new subscribers first", "err");
+      return;
+    }
+    const text = engagementReport({
+      heading: data.reportHeading ?? data.branch,
+      title: data.service.title,
+      startedAt: data.service.startedAt,
+      preacher: data.service.preacher,
+      views,
+      likes,
+      watchHours: figs.watchHours,
+      newSubscribers: figs.newSubscribers,
+      now: Date.now(),
+    });
+    const ok = await copyText(text);
+    showToast(ok ? "Copied the engagement report — paste in WhatsApp" : "Couldn't copy — try again", ok ? "ok" : "err");
+  }
+
+  async function sendEngagement() {
+    if (busy) return;
+    setBusy(true);
+    setNotice(null);
+    const lead = "Not sent to Telegram.";
+    try {
+      let res: Response;
+      try {
+        res = await fetch(`/api/attendance/${encodeURIComponent(id)}/engagement`, { method: "POST" });
+      } catch {
+        setNotice({ failure: OFFLINE, lead });
+        return;
+      }
+      if (!res.ok) {
+        setNotice({ failure: await failureFrom(res), lead });
+        return;
+      }
+      showToast(`Sent the engagement report to ${data?.telegramChat ?? "Telegram"}`, "ok");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveFigures(fields: Record<string, number | string | null>): Promise<boolean> {
+    if (!(await send({ method: "PATCH", body: JSON.stringify(fields) }, "Not saved."))) return false;
+    await load();
+    showToast("Saved", "ok");
+    return true;
+  }
+
   async function chooseSetlist(value: string) {
     const setlistId = value === "" ? null : Number(value);
     if (await send({ method: "PATCH", body: JSON.stringify({ setlistId }) }, "Not saved.")) {
@@ -147,7 +237,9 @@ export default function ServicePage() {
   const latest = readings.length > 0 ? readings[readings.length - 1] : null;
   const stale = onAir && latest !== null && now - latest.at > STALE_MS;
   const highest = Math.max(1, ...marks.map((m) => m.listeners ?? 0));
-  const report = attendanceReport({ title: service.title, branch, startedAt: service.startedAt, marks, summary });
+  const youtube = service.platform === "youtube";
+  const platformName = youtube ? "YouTube" : "Mixlr";
+  const noReadings = readings.length === 0 && data.partners.every((p) => p.readings.length === 0);
 
   return (
     <PageShell title="Attendance">
@@ -161,7 +253,10 @@ export default function ServicePage() {
               On air now
             </p>
           )}
-          <h2 className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em] wrap-anywhere text-ink-50 sm:text-[26px]">{service.title}</h2>
+          <h2 className="font-display text-[22px] leading-tight font-bold tracking-[-0.02em] wrap-anywhere text-ink-50 sm:text-[26px]">
+            {service.title}
+            <span className="badge ml-2 align-middle">{platformName}</span>
+          </h2>
           <p className="mt-2 text-[15px] text-ink-300">
             {formatDay(service.startedAt)} · {formatClock(service.startedAt)} – {service.endedAt === null ? "now" : formatClock(service.endedAt)} · {branch}
           </p>
@@ -175,39 +270,69 @@ export default function ServicePage() {
           />
           <Stat label="Peak" value={summary.peak?.listeners ?? null} note={summary.peak ? `at ${formatClock(summary.peak.at)}` : "no readings"} />
           {onAir ? (
-            <Stat label="Now" value={latest?.listeners ?? null} note={latest ? `listening at ${formatClock(latest.at)}` : "no reading yet"} />
+            <Stat label="Now" value={latest?.listeners ?? null} note={latest ? `${youtube ? "watching" : "listening"} at ${formatClock(latest.at)}` : "no reading yet"} />
           ) : (
             <Stat label="Readings" value={readings.length} note="every five minutes" />
           )}
         </div>
 
+        {data.figures && (
+          <div className="grid grid-cols-2 gap-2 sm:gap-3">
+            <Stat label="Views" value={shownViews(data.figures)} note={data.figures.fetchedAt === null ? "not read yet" : `as of ${formatClock(data.figures.fetchedAt)}`} />
+            <Stat label="Likes" value={shownLikes(data.figures)} note={data.figures.fetchedAt === null ? "not read yet" : `as of ${formatClock(data.figures.fetchedAt)}`} />
+          </div>
+        )}
+        {youtube && onAir && readings.length === 0 && <p className="text-sm text-[var(--muted)]">viewer count hidden on YouTube</p>}
+
         {stale && latest && (
           <p className="flex items-start gap-2 rounded-lg border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-fg">
             <Icon name="warn" className="mt-0.5 h-4 w-4 shrink-0" />
-            No reading since {formatClock(latest.at)} — Lightdesk can&apos;t reach Mixlr, or the service has just ended.
+            No reading since {formatClock(latest.at)} — Lightdesk can&apos;t reach {platformName}, or the service has just ended.
           </p>
         )}
-        {readings.length === 0 && !onAir && <p className="text-sm text-[var(--muted)]">Mixlr gave no listener count for this service, so there is nothing to report.</p>}
+        {readings.length === 0 && !onAir && <p className="text-sm text-[var(--muted)]">{platformName} gave {youtube ? "no viewer count" : "no listener count"} for this service, so there is nothing to report.</p>}
 
         <div className="flex flex-wrap items-center gap-3">
           <button
-            onClick={() => {
-              void copyText(report).then((ok) => showToast(ok ? "Copied the attendance report — paste in WhatsApp" : "Couldn't copy — try again", ok ? "ok" : "err"));
-            }}
-            disabled={readings.length === 0}
+            onClick={() => void copyReport()}
+            disabled={noReadings}
             className="btn btn-primary"
           >
             <Icon name="copy" className="h-4 w-4" />
             Copy report
           </button>
           {data.telegramChat !== null && (
-            <button onClick={() => void sendToTelegram()} disabled={busy || readings.length === 0} title={`Post this report to ${data.telegramChat} on Telegram`} className="btn">
+            <button onClick={() => void sendToTelegram()} disabled={busy || noReadings} title={`Post this report to ${data.telegramChat} on Telegram`} className="btn">
               <Icon name="send" className="h-4 w-4" />
               Send to Telegram
             </button>
           )}
           {onAir && <p className="text-sm text-[var(--muted)]">The service is still on air — the report so far.</p>}
         </div>
+
+        {data.partners.length > 0 && (
+          <p className="text-sm text-[var(--muted)]">
+            {data.partners.map((p, i) => (
+              <span key={p.service.id}>
+                {i > 0 && " · "}
+                <Link href={`/attendance/${p.service.id}`} className="link">
+                  Also on {p.service.platform === "youtube" ? "YouTube" : "Mixlr"}
+                </Link>
+              </span>
+            ))}
+          </p>
+        )}
+
+        {youtube && <EngagementActions figures={data.figures} canSend={data.telegramChat !== null} busy={busy} onCopy={() => void copyEngagement()} onSend={() => void sendEngagement()} />}
+
+        <FiguresForm
+          key={JSON.stringify([data.figures, service.preacher, service.downtime])}
+          figures={data.figures}
+          preacher={service.preacher}
+          downtime={service.downtime}
+          busy={busy}
+          onSave={saveFigures}
+        />
       </section>
 
       <section className="card rise overflow-hidden">
