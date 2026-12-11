@@ -94,11 +94,15 @@ const decode = (s: string) =>
 const attr = (tag: string, name: string) => decode(new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? "");
 const num = (s: string) => s.replace(/^0+(?=\d)/, "");
 
+// Entry text only: a few sources carry a stray "{" or "}" (a typo, not Strong's notation).
+const noBraces = (s: string) => s.replace(/[{}]/g, "");
+
 // --- Greek: morphgnt/strongs-dictionary-xml (CC0) ---
-function greekText(inner: string): string {
+// `letters`: a cross-reference as "G1380" / "H175" (the entry) rather than its bare number (what `meaning` has always had).
+function greekText(inner: string, letters = false): string {
   return decode(
     inner
-      .replace(/<strongsref\b[^>]*>/g, (t) => num(attr(t, "strongs")))
+      .replace(/<strongsref\b[^>]*>/g, (t) => (letters ? (attr(t, "language") === "HEBREW" ? "H" : "G") : "") + num(attr(t, "strongs")))
       .replace(/<greek\b[^>]*>/g, (t) => attr(t, "unicode"))
       .replace(/<pronunciation\b[^>]*>/g, (t) => attr(t, "strongs"))
       .replace(/<[^>]+>/g, ""),
@@ -117,14 +121,23 @@ function readGreek(): RawEntry[] {
     const split = kjvDef.lastIndexOf(":--");
     const before = split >= 0 ? kjvDef.slice(0, split) : "";
     const kjv = (split >= 0 ? kjvDef.slice(split + 3) : kjvDef).replace(/^\s*-+/, "");
+    const meaning = def.trim() ? def : before;
+    // The same split of kjv_def, with cross-references lettered, for the entry.
+    const defL = greekText(/<strongs_def>([\s\S]*?)<\/strongs_def>/.exec(chunk)?.[1] ?? "", true);
+    const kjvL = greekText(/<kjv_def>([\s\S]*?)<\/kjv_def>/.exec(chunk)?.[1] ?? "", true);
+    const splitL = kjvL.lastIndexOf(":--");
+    const entryDef = defL.trim() ? defL : splitL >= 0 ? kjvL.slice(0, splitL) : "";
+    const entryKjv = (splitL >= 0 ? kjvL.slice(splitL + 3) : kjvL).replace(/^\s*-+/, "");
     out.push({
       id,
       lang: "Greek",
       script: attr(g, "unicode"),
       translit: attr(g, "translit"),
-      meaning: def.trim() ? def : before,
+      meaning,
       kjv,
       derivation: greekText(derivation),
+      pron: attr(/<pronunciation\b[^>]*>/.exec(chunk)?.[0] ?? "", "strongs"),
+      entry: { derivation: noBraces(greekText(derivation, true)), definition: noBraces(entryDef.replace(/^\s*-+/, "")), usage: noBraces(entryKjv) },
     });
   }
   return out;
@@ -132,6 +145,9 @@ function readGreek(): RawEntry[] {
 
 // --- Hebrew and Aramaic: openscriptures/HebrewLexicon HebrewStrong.xml (CC BY 4.0) ---
 const plain = (inner: string) => decode(inner.replace(/<[^>]+>/g, ""));
+// The entry's text: an editor's <note> dropped, a cross-reference as its number with the letter ("H7306").
+const hebrewText = (inner: string) =>
+  noBraces(decode(inner.replace(/<note>[\s\S]*?<\/note>/g, "").replace(/<w\b[^>]*>([^<]*)<\/w>/g, (t, text) => attr(t, "src") || text).replace(/<[^>]+>/g, "")));
 function readHebrew(): RawEntry[] {
   const out: RawEntry[] = [];
   for (const chunk of read("HebrewStrong.xml").split(/<entry id="/).slice(1)) {
@@ -147,6 +163,12 @@ function readHebrew(): RawEntry[] {
       meaning: plain((/<meaning>([\s\S]*?)<\/meaning>/.exec(chunk)?.[1] ?? "").replace(/<note>[\s\S]*?<\/note>/g, "")),
       kjv: plain(/<usage>([\s\S]*?)<\/usage>/.exec(chunk)?.[1] ?? ""),
       derivation: plain(/<source>([\s\S]*?)<\/source>/.exec(chunk)?.[1] ?? ""),
+      pron: attr(w[1], "pron"),
+      entry: {
+        derivation: hebrewText(/<source>([\s\S]*?)<\/source>/.exec(chunk)?.[1] ?? ""),
+        definition: hebrewText(/<meaning>([\s\S]*?)<\/meaning>/.exec(chunk)?.[1] ?? ""),
+        usage: hebrewText(/<usage>([\s\S]*?)<\/usage>/.exec(chunk)?.[1] ?? ""),
+      },
     });
   }
   return out;
@@ -325,6 +347,9 @@ console.log(`Greek ${total("Greek")}, Hebrew ${total("Hebrew")}, Aramaic ${total
 console.log(`${fallback} entries used the KJV usage as their meaning`);
 console.log(`${raw.length - words.length} source entries dropped (no meaning, no usage)`);
 console.log(`${words.filter((w) => w.count === 0).length} words with count 0`);
+const kept = raw.filter((r) => words.some((w) => w.id === r.id.replace(/^([GH])0*/, "$1")));
+const lacking = (part: "derivation" | "definition" | "usage") => kept.filter((r) => !tidy(r.entry?.[part] ?? "")).length;
+console.log(`${words.filter((w) => !w.pron).length} words without a pronunciation; entries lacking a derivation ${lacking("derivation")}, a definition ${lacking("definition")}, a usage ${lacking("usage")}`);
 
 // verseWords.json: one compact line per book, in the order of BOOKS.
 const verses = readVerseWords(words);

@@ -8,5 +8,7 @@ export type Word = {
   strongs: string; // Strong's own transliteration, a search key only
   meaning: string; // Strong's definition
   kjv: string; // KJV usage, shown, never posted; may be ""
+  pron: string; // Strong's pronunciation ("dox'-ah"); "" when the source has none
+  entry: string; // Strong's whole entry as one line: derivation, definition, ": - " and the KJV usage
   count: number; // occurrences in the Bible; 0 when unknown
 };
