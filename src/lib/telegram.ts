@@ -80,8 +80,8 @@ const escapeHtml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&l
  * and all, so it pastes into WhatsApp with the title in bold, exactly as the
  * team sends it now. (Telegram's own bold would lose the asterisks on copy.)
  */
-export function reportMessage(branch: string, report: string, note?: string): string {
-  const head = `<b>${escapeHtml(branch)} · Mixlr attendance</b>`;
+export function reportMessage(branch: string, report: string, note?: string, label = "Mixlr attendance"): string {
+  const head = `<b>${escapeHtml(branch)} · ${escapeHtml(label)}</b>`;
   const tail = note ? `\n<i>${escapeHtml(note)}</i>` : "\n<i>Tap the report to copy it for WhatsApp.</i>";
   return `${head}\n<pre>${escapeHtml(report)}</pre>${tail}`;
 }

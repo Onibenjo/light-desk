@@ -345,6 +345,102 @@ describe("posting reports", () => {
     expect(calls[2]).toMatchObject({ kind: "edit", messageId: 101 });
     expect(await delivery.sendReportNow(1, "CLC Ilorin", "-100", 9999, at("16:50"), bot)).toBe("gone");
   });
+
+  describe("with YouTube", () => {
+    const video = (viewers: number, change: Record<string, unknown> = {}) => ({ id: "vid1", title: "Midweek Service", live: true, startedAt: at("16:24"), viewers, views: 10, likes: 1, ...change });
+
+    async function sameSetlist() {
+      const setlists = await import("../src/db/setlists");
+      const order = await setlists.createSetlist(1, "Midweek 11 Nov");
+      await setlists.updateSetlist(1, order.id, { active: true });
+    }
+
+    it("posts one message for the group once the later platform has ended, and nothing more", async () => {
+      await connect(at("12:00"));
+      await sameSetlist();
+      await service(); // Mixlr ends 16:35
+      await attendance.recordYouTube(1, [video(120)], at("16:25"));
+      await attendance.recordYouTube(1, [video(130)], at("16:35"));
+      await attendance.recordYouTube(1, [video(140)], at("16:45"));
+      const { bot, calls } = fakeBot();
+      const [mid] = await delivery.deliverReports(at("16:40"), bot);
+      expect(mid.posted).toEqual([]);
+      await attendance.recordYouTube(1, [], at("16:50"));
+      const [end] = await delivery.deliverReports(at("16:50"), bot);
+      expect(end.posted).toHaveLength(1);
+      const [later] = await delivery.deliverReports(at("16:55"), bot);
+      expect(later).toMatchObject({ updates: [], posted: [], edited: [] });
+      const sent = calls.filter((c) => c.kind === "send" && !c.html.includes(delivery.SO_FAR));
+      expect(sent).toHaveLength(1);
+      expect(sent[0].html).toContain("Mixlr and YouTube attendance");
+      expect(sent[0].html).toContain("MIXLR ALL STATS");
+      expect(sent[0].html).toContain("YOUTUBE ALL STATS");
+    });
+
+    it("posts one live update for both platforms at a half hour, once", async () => {
+      await connect(at("12:00"));
+      await sameSetlist();
+      for (let m = 25; m <= 65; m += 5) {
+        const t = at(`${String(16 + Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+        await attendance.recordSnapshot(1, live(30 + m / 5), t);
+        await attendance.recordYouTube(1, [video(100 + m)], t);
+      }
+      const { bot, calls } = fakeBot();
+      const [first] = await delivery.deliverReports(at("17:05"), bot);
+      const [again] = await delivery.deliverReports(at("17:05"), bot);
+      expect(first.updates).toHaveLength(1);
+      expect(again.updates).toEqual([]);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].html).toContain("Mixlr Stats");
+      expect(calls[0].html).toContain("YouTube Stats");
+    });
+
+    it("labels a YouTube-only group as YouTube attendance", async () => {
+      await connect(at("12:00"));
+      await attendance.recordYouTube(1, [video(120)], at("16:25"));
+      await attendance.recordYouTube(1, [video(130)], at("16:35"));
+      await attendance.recordYouTube(1, [], at("16:40"));
+      const { bot, calls } = fakeBot();
+      await delivery.deliverReports(at("16:40"), bot);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].html).toContain("· YouTube attendance</b>");
+    });
+
+    describe("the engagement report", () => {
+      const refreshed = async () => ({ kind: "ok" as const, value: [{ ...video(0, { live: false }), views: 500, likes: 20 }] });
+
+      async function ended() {
+        await attendance.recordYouTube(1, [video(120)], at("16:25"));
+        await attendance.recordYouTube(1, [], at("16:40"));
+        return (await attendance.listServices(1))[0].service.id;
+      }
+
+      it("is not sent without watch time, and not for a Mixlr service", async () => {
+        const id = await ended();
+        const { bot, calls } = fakeBot();
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", id, at("17:00"), bot, refreshed)).toBe("incomplete");
+        expect(calls).toHaveLength(0);
+        await service();
+        const mixlrId = (await attendance.listServices(1)).find((s) => s.service.platform === "mixlr")!.service.id;
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", mixlrId, at("17:00"), bot, refreshed)).toBe("not-youtube");
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", 9999, at("17:00"), bot, refreshed)).toBe("gone");
+      });
+
+      it("sends the report with the refreshed views, and keeps stored ones when the refresh fails", async () => {
+        const id = await ended();
+        await attendance.saveTyped(1, id, { watchHours: 2.5, newSubscribers: 3 });
+        const { bot, calls } = fakeBot();
+        const failing = async () => ({ kind: "unreachable" as const, reason: "down" });
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", null, "-100", id, at("17:00"), bot, failing)).toMatchObject({ ok: true });
+        expect(calls[0].html).toContain("Views - 10");
+        expect(await delivery.sendEngagementNow(1, "CLC Ilorin", "CLC Lagos", "-100", id, at("17:00"), bot, refreshed)).toMatchObject({ ok: true });
+        expect(calls[1].html).toMatch(/<pre>Good evening, Sirs and Mas\n\nCLC Lagos YouTube Live Stream Engagement Statistics/);
+        expect(calls[1].html).toContain("Views - 500");
+        expect(calls[1].html).toContain("Watch Time - 2.5 hours");
+        expect(calls[1].html).toContain("YouTube engagement</b>");
+      });
+    });
+  });
 });
 
 describe("connecting a chat", () => {

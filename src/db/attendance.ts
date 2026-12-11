@@ -4,6 +4,7 @@ import { branches, listenerReadings, services, setlists, youtubeFigures } from "
 import type { MixlrSnapshot } from "@/lib/mixlr";
 import type { YouTubeChannel, YouTubeVideo } from "@/lib/youtube";
 import { POLL_MS, type Reading } from "@/lib/attendance";
+import { groupMembers } from "@/lib/attendanceReports";
 
 export type Platform = "mixlr" | "youtube";
 
@@ -471,6 +472,23 @@ export async function findService(branchId: number, id: number): Promise<Service
   const readings = await readingsFor([row.id]);
   const figures = await figuresFor([row]);
   return { service: toRecord(row), readings: readings.get(row.id) ?? [], figures: figures.get(row.id) ?? null };
+}
+
+/**
+ * The service and the other-platform services that are the same occasion
+ * (see `groupMembers`), earliest first: the first is the group's lead. Empty
+ * when the service is gone.
+ */
+export async function groupOf(branchId: number, id: number, now: number): Promise<ServiceWithReadings[]> {
+  const entry = await findService(branchId, id);
+  if (!entry) return [];
+  return groupMembers(entry, await listServices(branchId), now);
+}
+
+/** The YouTube video id of a YouTube service; null for any other or a service that is gone. */
+export async function videoIdOf(branchId: number, id: number): Promise<string | null> {
+  const [row] = await db.select({ key: services.mixlrKey, platform: services.platform }).from(services).where(owned(branchId, id)).limit(1);
+  return row && row.platform === "youtube" ? row.key.slice(VIDEO_PREFIX.length) : null;
 }
 
 /**
