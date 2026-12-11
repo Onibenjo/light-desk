@@ -52,7 +52,7 @@ export function songFromBody(body: unknown): SearchableSong | null {
 }
 
 /**
- * Shown after a 403 on Save or Delete. A new tab, not a full navigation: this
+ * Shown after a 403 on Delete, the one song change that needs the admin PIN. A new tab, not a full navigation: this
  * is the one screen guaranteed to have unsaved text sitting on it, and
  * sending it to /unlock in place would throw that text away. Unlock over
  * there, then come back and press Save again with the text untouched.
@@ -75,7 +75,7 @@ function LockedHint() {
     <p className="rounded-lg border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-fg">
       This device is locked.{" "}
       <a href={unlockHref("/")} target="_blank" rel="noopener noreferrer" className="link">
-        Enter the admin PIN in a new tab
+        Enter the PIN in a new tab
       </a>
       , then try again here.
     </p>

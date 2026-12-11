@@ -8,7 +8,7 @@ import { gate } from "@/lib/sessionGate";
 
 export const runtime = "nodejs";
 
-const DENIED = "Editing songs needs the admin PIN";
+const DENIED = "Deleting songs needs the admin PIN";
 
 /** Route params arrive as a promise in this version of Next. */
 async function songId(params: Promise<{ id: string }>): Promise<number | null> {
@@ -33,12 +33,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 }
 
 /**
- * PATCH /api/songs/:id — admin only. Body: { title, author, lyrics }, where
+ * PATCH /api/songs/:id — any unlocked device, church PIN included: the
+ * operator who spots a wrong lyric mid-service is rarely the admin, and adding
+ * a song was already open to them. Body: { title, author, lyrics }, where
  * lyrics is the textarea with a blank line between sections. Stamps edited_at,
  * which is what keeps a songbook re-import from writing over the correction.
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const s = await gate(DENIED);
+  const s = await gate();
   if (s instanceof NextResponse) return s;
   const id = await songId(params);
   if (id === null) return NextResponse.json({ error: "That song is gone — search for it again" }, { status: 404 });
