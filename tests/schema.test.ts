@@ -286,7 +286,7 @@ describe("the attendance tables", () => {
     expect((await client.execute("SELECT telegram_chat_id, telegram_code FROM branches")).rows.map((r) => ({ ...r }))).toEqual([{ telegram_chat_id: null, telegram_code: null }]);
   });
 
-  it("allow one reading per service per five minutes on the clock", async () => {
+  it("allow one reading per service per minute on the clock", async () => {
     await applySchema(client);
     await client.execute("INSERT INTO services (branch_id, mixlr_key, title, started_at, created_at) VALUES (1, 'event:1', 'Sunday', 1, 1), (1, 'event:2', 'Midweek', 2, 2)");
     const six = Date.parse("2026-11-11T18:00:00.000Z");
@@ -294,10 +294,27 @@ describe("the attendance tables", () => {
     await expect(reading(1, six + 9_000)).rejects.toThrow(/UNIQUE/i);
     // Just before the mark is the same slot as just after it.
     await expect(reading(1, six - 500)).rejects.toThrow(/UNIQUE/i);
-    // The next slot, and the same slot of another service, are both fine.
-    await reading(1, six + 5 * 60_000);
+    // The next minute, and the same minute of another service, are both fine.
+    await reading(1, six + 60_000);
     await reading(2, six + 250);
     expect((await client.execute("SELECT count(*) AS n FROM listener_readings")).rows[0].n).toBe(3);
+  });
+
+  it("move a database read every five minutes onto the one-minute index, keeping its readings", async () => {
+    await applySchema(client);
+    await client.execute("INSERT INTO services (branch_id, mixlr_key, title, started_at, created_at) VALUES (1, 'event:1', 'Sunday', 1, 1)");
+    await client.execute("DROP INDEX listener_readings_minute");
+    await client.execute("CREATE UNIQUE INDEX listener_readings_slot ON listener_readings (service_id, (at + 150000) / 300000)");
+    const six = Date.parse("2026-11-11T18:00:00.000Z");
+    // Two readings in neighbouring five-minute slots, as near as they could be.
+    await reading(1, six + 149_000);
+    await reading(1, six + 151_000);
+    await applySchema(client);
+    const indexes = (await client.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'listener_readings'")).rows.map((r) => r.name);
+    expect(indexes).toEqual(["listener_readings_minute"]);
+    expect((await client.execute("SELECT count(*) AS n FROM listener_readings")).rows[0].n).toBe(2);
+    await reading(1, six + 60_000);
+    await expect(reading(1, six + 70_000)).rejects.toThrow(/UNIQUE/i);
   });
 
   it("refuse the same service twice, but allow one event again at another time", async () => {

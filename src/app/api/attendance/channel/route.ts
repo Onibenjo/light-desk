@@ -15,7 +15,7 @@ const DENIED = "Setting the Mixlr channel needs the admin PIN";
  * otherwise fail silently every five minutes, and be found out on the first
  * Sunday with no numbers. If the channel is live right now, its service is
  * opened with this request, so the page shows it at once — but no reading is
- * stored: readings are taken only by the five-minute round, on the clock, and
+ * stored: readings are taken only by the one-minute round, on the clock, and
  * one taken now would sit in the next round's slot and push it out.
  */
 export async function PUT(req: Request) {

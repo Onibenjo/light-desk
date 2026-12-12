@@ -22,7 +22,7 @@ export async function GET() {
  * POST /api/attendance/telegram — admin.
  * `{ action: "link" }` makes a new code to send to the bot.
  * `{ action: "check" }` asks the bot whether a code has arrived, and connects the chat that sent it.
- * The page sends "check" every few seconds while it shows a code; the five-minute round does it too.
+ * The page sends "check" every few seconds while it shows a code; the one-minute round does it too.
  */
 export async function POST(req: Request) {
   const s = await gate(DENIED);

@@ -267,13 +267,13 @@ export default function ServicePage() {
           <Stat
             label="Average"
             value={summary.average}
-            note={summary.basis === "half-hour" ? "of the half-hour readings" : summary.basis === "all" ? "of every reading" : "no readings"}
+            note={summary.basis === "half-hour" ? "of the half-hour peaks" : summary.basis === "all" ? "of every reading" : "no readings"}
           />
           <Stat label="Peak" value={summary.peak?.listeners ?? null} note={summary.peak ? `at ${formatClock(summary.peak.at)}` : "no readings"} />
           {onAir ? (
             <Stat label="Now" value={latest?.listeners ?? null} note={latest ? `${youtube ? "watching" : "listening"} at ${formatClock(latest.at)}` : "no reading yet"} />
           ) : (
-            <Stat label="Readings" value={readings.length} note="every five minutes" />
+            <Stat label="Readings" value={readings.length} note={youtube ? "every five minutes" : "every minute"} />
           )}
         </div>
 
@@ -337,10 +337,10 @@ export default function ServicePage() {
       </section>
 
       <section className="card rise overflow-hidden">
-        <div className="border-b border-ink-700 px-4 py-2 text-sm text-[var(--muted)]">Every half hour</div>
+        <div className="border-b border-ink-700 px-4 py-2 text-sm text-[var(--muted)]">Peak of each half hour</div>
         {marks.length === 0 ? (
           <p className="px-4 py-6 text-sm text-[var(--muted)]">
-            {readings.length === 0 ? "No readings yet." : onAir ? "The first half-hour reading hasn't come round yet." : "This service ended before its first half-hour reading, so the average is of every reading."}
+            {readings.length === 0 ? "No readings yet." : onAir ? "The first half hour isn't over yet." : "This service ended before its first half hour was over, so the average is of every reading."}
           </p>
         ) : (
           <table className="w-full text-[15px]">

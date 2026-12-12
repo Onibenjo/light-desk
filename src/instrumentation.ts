@@ -1,8 +1,8 @@
 /**
  * Runs once when the server process starts (Next's instrumentation hook).
  *
- * Its one job is to start the attendance round: every five minutes, read each
- * branch's Mixlr listener count (src/lib/attendancePoll.ts). That needs a
+ * Its one job is to start the attendance round: every minute, read each
+ * branch's Mixlr listener count (YouTube every five) (src/lib/attendancePoll.ts). That needs a
  * process that stays up, which the Docker deployment is. It is skipped:
  *
  * - outside the Node runtime (the proxy's edge runtime has no database);

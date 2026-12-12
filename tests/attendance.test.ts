@@ -6,13 +6,17 @@ import { attendanceReport, formatClock, formatDay, halfHourMarks, listenersLabel
 
 const at = (hhmm: string, day = "2026-11-11") => Date.parse(`${day}T${hhmm}:00.000Z`);
 
-/** A reading every five minutes from `from` to `to` inclusive; the count is given by `count(minutesSinceFrom)`. */
-function every5(from: string, to: string, count: (minute: number) => number): Reading[] {
+/** A reading every `step` minutes from `from` to `to` inclusive; the count is given by `count(minutesSinceFrom)`. */
+function readingsEvery(step: number, from: string, to: string, count: (minute: number) => number): Reading[] {
   const out: Reading[] = [];
   // A quarter of a second late, as the real timer is.
-  for (let t = at(from); t <= at(to); t += 5 * MINUTE) out.push({ at: t + 250, listeners: count((t - at(from)) / MINUTE) });
+  for (let t = at(from); t <= at(to); t += step * MINUTE) out.push({ at: t + 250, listeners: count((t - at(from)) / MINUTE) });
   return out;
 }
+/** Five minutes apart, as YouTube is read (and Mixlr was, before). */
+const every5 = (from: string, to: string, count: (minute: number) => number) => readingsEvery(5, from, to, count);
+/** A minute apart, as Mixlr is read. */
+const every1 = (from: string, to: string, count: (minute: number) => number) => readingsEvery(1, from, to, count);
 
 describe("halfHourMarks", () => {
   it("logs 6:00, 6:30, 7:00, 7:30 for a 5:30 service, as the team does by hand", () => {
@@ -44,19 +48,37 @@ describe("halfHourMarks", () => {
     expect(marks.map((m) => formatClock(m.at))).toEqual(["6:30pm", "7:00pm"]);
   });
 
-  it("borrows the neighbouring reading when the one on the half hour was missed", () => {
+  it("gives each half hour the highest reading in it, so a rush between the half hours is counted", () => {
+    // 60 to 80 all evening, with 328 listening for three minutes at 6:12.
+    const readings = every1("17:30", "19:05", (m) => (m >= 42 && m <= 44 ? 328 : 60 + (m % 21)));
+    const marks = halfHourMarks(readings, at("17:30"), at("17:30"));
+    expect(marks.map((m) => [formatClock(m.at), m.listeners])).toEqual([
+      ["6:00pm", 80],
+      ["6:30pm", 328],
+      ["7:00pm", 80],
+    ]);
+  });
+
+  it("closes each half hour with the reading on its mark, and starts the next after it", () => {
+    // 6:00 belongs to 5:31–6:00, 6:01 to 6:01–6:30: the reading taken a hair after 6:00 is still the 6:00 one.
+    const readings = every1("17:30", "18:30", (m) => (m === 30 ? 500 : m === 31 ? 400 : 10));
+    const marks = halfHourMarks(readings, at("17:30"), at("17:30"));
+    expect(marks.map((m) => m.listeners)).toEqual([500, 400]);
+  });
+
+  it("still reports a half hour whose reading on the mark was missed", () => {
     const readings = every5("17:30", "18:35", (m) => m).filter((r) => formatClock(r.at) !== "6:00pm");
     const marks = halfHourMarks(readings, at("17:30"), at("17:30"));
-    // 5:55 (25) and 6:05 (35) are equally near; the earlier one is taken.
+    // 5:35 to 5:55; the highest is 5:55.
     expect(marks[0]).toEqual({ at: at("18:00"), listeners: 25 });
   });
 
-  it("leaves a mark with no reading where the record has a real gap", () => {
-    const readings = [...every5("17:30", "17:45", () => 10), ...every5("18:20", "19:05", () => 20)];
+  it("leaves a mark with no reading where a whole half hour has none", () => {
+    const readings = [...every5("17:30", "17:55", () => 10), ...every5("18:35", "19:05", () => 20)];
     const marks = halfHourMarks(readings, at("17:30"), at("17:30"));
     expect(marks).toEqual([
-      { at: at("18:00"), listeners: null },
-      { at: at("18:30"), listeners: 20 },
+      { at: at("18:00"), listeners: 10 },
+      { at: at("18:30"), listeners: null },
       { at: at("19:00"), listeners: 20 },
     ]);
   });
@@ -74,11 +96,12 @@ describe("halfHourMarks", () => {
 });
 
 describe("summarise", () => {
-  it("averages the half-hour readings and finds the peak among all of them", () => {
+  it("averages the half-hour peaks and finds the peak among all readings", () => {
     const readings = every5("17:30", "19:10", (m) => (m === 45 ? 99 : 20 + m));
     const marks = halfHourMarks(readings, at("17:30"), at("17:30"));
-    // Marks: 6:00 = 50, 6:30 = 80, 7:00 = 110.
-    expect(summarise(readings, marks)).toEqual({ average: 80, basis: "half-hour", peak: { at: at("19:10") + 250, listeners: 120 } });
+    // Marks: 6:00 = 50, 6:30 = 99 (the 6:15 rush, above 6:30's 80), 7:00 = 110.
+    expect(marks.map((m) => m.listeners)).toEqual([50, 99, 110]);
+    expect(summarise(readings, marks)).toEqual({ average: 86, basis: "half-hour", peak: { at: at("19:10") + 250, listeners: 120 } });
   });
 
   it("rounds the average to a whole person", () => {
@@ -90,8 +113,8 @@ describe("summarise", () => {
   });
 
   it("leaves a missed half hour out of the average rather than counting it as nobody", () => {
-    const readings = [...every5("17:30", "17:45", () => 10), ...every5("18:20", "19:05", () => 20)];
-    expect(summarise(readings, halfHourMarks(readings, at("17:30"), null)).average).toBe(20);
+    const readings = [...every5("17:30", "17:55", () => 10), ...every5("18:35", "19:05", () => 20)];
+    expect(summarise(readings, halfHourMarks(readings, at("17:30"), null)).average).toBe(15);
   });
 
   it("averages every reading, and says so, when the service was too short for a half-hour one", () => {
@@ -143,11 +166,11 @@ describe("attendanceReport", () => {
   });
 
   it("leaves out a half hour with no reading", () => {
-    const readings = [...every5("17:30", "17:45", () => 10), ...every5("18:20", "18:35", () => 20)];
+    const readings = [...every5("17:30", "17:55", () => 10), ...every5("18:35", "19:05", () => 20)];
     const marks = halfHourMarks(readings, at("17:30"), null);
     const report = attendanceReport({ title: "Sunday", branch: "CLC Ilorin", startedAt: at("17:30"), marks, summary: summarise(readings, marks) });
-    expect(report).toContain("MIXLR ALL STATS\n20\n");
-    expect(report).toContain("6:00 PM - 6:30 PM = 20");
+    expect(report).toContain("MIXLR ALL STATS\n10, 20\n");
+    expect(report).toContain("6:30 PM - 7:00 PM = 20");
   });
 
   it("uses every reading for a service too short for a half hour", () => {
