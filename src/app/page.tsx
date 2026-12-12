@@ -971,9 +971,6 @@ export default function Desk() {
           </Link>
           {/* Below the rail's width the tools live here, in the bar. */}
           <nav aria-label="Desk tools" className="flex min-w-0 items-center justify-end gap-1 lg:hidden">
-            <span className="mr-1 hidden min-w-0 sm:flex sm:max-w-[15rem]">
-              <LastCopied last={lastCopy} onCopyAgain={(l) => void copyAgain(l)} />
-            </span>
             {/* The rail has the full clock; beside Mixlr the bar only has room for it once the chip is placed. */}
             <span className="mx-2 hidden shrink-0 xl:inline-flex">
               <LiveClock compact />
@@ -1003,9 +1000,11 @@ export default function Desk() {
           </nav>
         </div>
 
-        {/* On a phone the chip gets a row of its own, and only once there is something to copy again. */}
+        {/* The bar is capped at max-w-3xl, so there is never room for the chip
+            beside the tools: it gets a row of its own until the rail takes over,
+            and only once there is something to copy again. */}
         {lastCopy && (
-          <div className="flex sm:hidden">
+          <div className="flex lg:hidden">
             <LastCopied last={lastCopy} onCopyAgain={(l) => void copyAgain(l)} />
           </div>
         )}

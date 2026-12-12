@@ -92,7 +92,7 @@ export default function LastCopied({ last, onCopyAgain, variant = "chip" }: { la
         </span>
       </span>
       <span className="min-w-0 leading-tight">
-        <span className="block font-mono text-[10px] tracking-wide text-ok-fg uppercase">Copied {ago}</span>
+        <span className="block truncate font-mono text-[10px] tracking-wide whitespace-nowrap text-ok-fg uppercase">Copied {ago}</span>
         <span className="block truncate font-ui text-[13px] font-semibold text-ink-50">{last.label}</span>
       </span>
     </button>
