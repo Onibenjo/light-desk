@@ -3,7 +3,7 @@ import { db } from "./index";
 import { branches, listenerReadings, services, setlists, youtubeFigures } from "./schema";
 import type { MixlrSnapshot } from "@/lib/mixlr";
 import type { YouTubeChannel, YouTubeVideo } from "@/lib/youtube";
-import { POLL_MS, type Reading } from "@/lib/attendance";
+import { POLL_MS, slotOf, type Reading } from "@/lib/attendance";
 import { groupMembers } from "@/lib/attendanceReports";
 
 export type Platform = "mixlr" | "youtube";
@@ -150,18 +150,18 @@ async function closeOpen(branchId: number, keep: number | null, platform: Platfo
   }
 }
 
-/** Half a slot: `listener_readings_slot` (schemaSql.ts) files a reading under the five-minute mark nearest it. */
+/** Half a slot: `listener_readings_minute` (schemaSql.ts) files a reading under the minute nearest it. */
 const HALF_SLOT = POLL_MS / 2;
 
 /**
- * One reading per service per five-minute slot. When the slot is taken (the
- * timer and a cron call both ran), the reading nearer the mark stays: a cron
- * call at 5:57:31 must not keep the 6:00 slot from the timer's 6:00 reading.
+ * One reading per service per minute. When the minute is taken (the timer and
+ * a cron call both ran), the reading nearer the mark stays: a cron call at
+ * 5:59:31 must not keep the 6:00 slot from the timer's 6:00 reading.
  */
 async function storeReading(serviceId: number, at: number, listeners: number): Promise<void> {
   const inserted = await db.insert(listenerReadings).values({ serviceId, at, listeners }).onConflictDoNothing().returning({ id: listenerReadings.id });
   if (inserted.length > 0) return;
-  const mark = Math.floor((at + HALF_SLOT) / POLL_MS) * POLL_MS;
+  const mark = slotOf(at);
   const [taken] = await db
     .select({ id: listenerReadings.id, at: listenerReadings.at })
     .from(listenerReadings)
@@ -197,7 +197,7 @@ export async function recordSnapshot(branchId: number, snapshot: MixlrSnapshot, 
   const key = event ? `event:${event.id}` : `broadcast:${broadcast.uid}`;
   const title = event?.title ?? broadcast.title;
   // Without Mixlr's start, every poller would use its own `now` and the once-only index could never catch two
-  // pollers opening the same service; the start of the five-minute slot is the same for both.
+  // pollers opening the same service; the start of the minute is the same for both.
   const startedAt = broadcast.startedAt ?? Math.floor(now / POLL_MS) * POLL_MS;
 
   const [latest] = await db

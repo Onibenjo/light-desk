@@ -115,10 +115,16 @@ describe("pollAttendance with YouTube", () => {
     expect(look.latest).not.toHaveBeenCalled();
 
     answer = { kind: "ok", value: [video()] };
-    const after = await poll.pollAttendance(until + MIN, mixlr, undefined, look);
+    const after = await poll.pollAttendance(until + 5 * MIN, mixlr, undefined, look);
     expect(look.latest).toHaveBeenCalledTimes(1);
     expect(after.some((o) => "platform" in o && o.kind === "recorded")).toBe(true);
     expect((await attendance.getYouTubeState(1)).quotaUntil).toBeNull();
+  });
+
+  it("reads YouTube on the rounds at :00, :05, :10… only, though Mixlr is read every minute", async () => {
+    const look = fake(() => ({ kind: "ok", value: [video()] }));
+    for (const minute of ["16:25", "16:26", "16:27", "16:28", "16:29", "16:30"]) await poll.pollAttendance(at(minute) + 250, mixlr, undefined, look);
+    expect(look.latest).toHaveBeenCalledTimes(2);
   });
 
   it("on unreachable leaves the service open and sets the error, cleared by the next ok round", async () => {

@@ -16,7 +16,7 @@ import { channelUrl } from "@/lib/mixlr";
 
 type PageState = { kind: "loading" } | { kind: "loaded"; data: AttendanceList } | { kind: "failed"; failure: Failure };
 
-/** While a service is on air the page asks again this often, so "listening now" keeps up with the five-minute readings. */
+/** While a service is on air the page asks again this often, so "listening now" keeps up with the readings. */
 const REFRESH_MS = 60_000;
 
 /**
@@ -79,7 +79,7 @@ export default function AttendancePage() {
       const body = (await res.json().catch(() => null)) as { channel?: string | null; live?: boolean; listeners?: number | null } | null;
       setEditing(false);
       if (!body?.channel) setSaved("Saved — no channel is set, so nothing more is recorded");
-      else if (body.live) setSaved(`Saved — the channel is live now${typeof body.listeners === "number" ? ` with ${listenersLabel(body.listeners)}` : ""}. The first reading is taken within five minutes`);
+      else if (body.live) setSaved(`Saved — the channel is live now${typeof body.listeners === "number" ? ` with ${listenersLabel(body.listeners)}` : ""}. The first reading is taken within a minute`);
       else setSaved("Saved — recording starts by itself when the channel next goes live");
       await load();
     } finally {
@@ -92,7 +92,7 @@ export default function AttendancePage() {
   const stale = live?.latest ? now - live.latest.at > STALE_MS : false;
 
   return (
-    <PageShell title="Attendance" purpose="How many people listened on Mixlr and watched on YouTube at each service, read every five minutes while it is live and reported every half hour.">
+    <PageShell title="Attendance" purpose="How many people listened on Mixlr and watched on YouTube at each service, read every minute while it is live (YouTube every five) and reported as the peak of each half hour.">
       {state.kind === "loading" && <p className="text-sm text-[var(--muted)]">Loading the attendance record…</p>}
       {state.kind === "failed" && <Problem failure={state.failure} lead="Couldn't load the attendance record." onRetry={() => void load()} next={pathname} newTab={false} pin="church" />}
 
@@ -137,7 +137,7 @@ export default function AttendancePage() {
               <>
                 {data.channel === null && (
                   <p className="max-w-prose text-[15px] leading-relaxed text-ink-300">
-                    Enter the address of {data.branch}&apos;s Mixlr channel. From then on, whenever the channel is live, Lightdesk reads the number of listeners every five minutes and keeps it here. Nobody has to have this page open.
+                    Enter the address of {data.branch}&apos;s Mixlr channel. From then on, whenever the channel is live, Lightdesk reads the number of listeners every minute and keeps it here. Nobody has to have this page open.
                   </p>
                 )}
                 <form
@@ -198,7 +198,7 @@ export default function AttendancePage() {
                     <span className="text-sm text-[var(--muted)]">listening at {formatClock(live.latest.at)}</span>
                   </p>
                 ) : (
-                  <p className="text-sm text-[var(--muted)]">First reading within five minutes</p>
+                  <p className="text-sm text-[var(--muted)]">First reading within a minute</p>
                 )}
               </div>
               {stale && live.latest && (

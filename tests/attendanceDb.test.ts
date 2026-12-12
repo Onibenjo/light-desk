@@ -68,9 +68,10 @@ describe("recordSnapshot", () => {
     ]);
   });
 
-  it("stores one reading per five-minute slot, so the timer and a cron call can both run", async () => {
+  it("stores one reading per minute, so the timer and a cron call can both run", async () => {
     await attendance.recordSnapshot(1, live(37), at("18:00") + 250);
     await attendance.recordSnapshot(1, live(38), at("18:00") + 4_000);
+    await attendance.recordSnapshot(1, live(36), at("17:59") + 31_000);
     // A timer that fired a moment early is still the 6:00 reading, and the nearest to it.
     await attendance.recordSnapshot(1, live(39), at("18:00") - 40);
     const [{ readings }] = await attendance.listServices(1);
@@ -78,7 +79,7 @@ describe("recordSnapshot", () => {
   });
 
   it("keeps the reading nearest the mark when a late cron call got to the slot first", async () => {
-    await attendance.recordSnapshot(1, live(10), at("17:57") + 31_000);
+    await attendance.recordSnapshot(1, live(10), at("17:59") + 31_000);
     await attendance.recordSnapshot(1, live(20), at("18:00") + 250);
     const [{ readings }] = await attendance.listServices(1);
     expect(readings).toEqual([{ at: at("18:00") + 250, listeners: 20 }]);
@@ -309,9 +310,9 @@ describe("startAttendanceTimer", () => {
 });
 
 describe("untilNextPoll", () => {
-  it("waits for the next five-minute mark on the clock, and a hair past it", () => {
-    expect(poll.untilNextPoll(at("17:58"))).toBe(2 * MIN + 250);
-    expect(poll.untilNextPoll(at("18:00"))).toBe(5 * MIN + 250);
+  it("waits for the next minute on the clock, and a hair past it", () => {
+    expect(poll.untilNextPoll(at("17:58") + 30_000)).toBe(30_000 + 250);
+    expect(poll.untilNextPoll(at("18:00"))).toBe(MIN + 250);
     expect(poll.untilNextPoll(at("18:04") + 59_999)).toBe(251);
   });
 });

@@ -4,9 +4,10 @@
  *
  * The media team's manual routine: a service starts at 5:30pm, someone opens
  * Mixlr at 6:00, 6:30, 7:00, 7:30… and writes down how many are listening, and
- * afterwards the numbers are averaged. Lightdesk takes a reading every five
- * minutes instead (`POLL_MS`), and this file picks the half-hour ones back out
- * of them, so the report it produces is the one the team already sends.
+ * afterwards the numbers are averaged. Lightdesk takes a reading every minute
+ * instead (`POLL_MS`), and gives each half hour the highest of its readings, so
+ * the report is the one the team already sends, but a rush of listeners
+ * between two of the team's looks is counted rather than missed.
  *
  * Everything here works in epoch milliseconds. Half-hour marks fall on the same
  * instants in every time zone whose offset is a whole or half hour, which
@@ -16,13 +17,23 @@
 export const MINUTE = 60_000;
 export const HALF_HOUR = 30 * MINUTE;
 
-/** How often a reading is taken, on the clock: :00, :05, :10… so the half-hour ones land on the half hour. */
-export const POLL_MS = 5 * MINUTE;
+/** How often Mixlr is read, on the clock: :00, :01, :02… so a reading lands on every half hour. */
+export const POLL_MS = MINUTE;
 
 /**
- * How far from a half-hour mark a reading may be and still stand for it. A
- * little over one poll, so a single missed reading (Mixlr slow, the server
- * restarting) borrows its neighbour rather than leaving a hole in the report.
+ * How often YouTube is read: every fifth round. Each look spends some of the
+ * API key's daily allowance, which a reading a minute would use up.
+ */
+export const YOUTUBE_POLL_MS = 5 * MINUTE;
+
+/** The minute a reading is filed under: the one nearest it, as the `listener_readings_minute` index (schemaSql.ts) files it. */
+export function slotOf(at: number): number {
+  return Math.floor((at + POLL_MS / 2) / POLL_MS) * POLL_MS;
+}
+
+/**
+ * How long after the last reading a half hour still closes. A service that
+ * went off air at 6:57 still gets its 7:00 line, the peak of 6:31 to 6:57.
  */
 export const MARK_TOLERANCE_MS = 6 * MINUTE;
 
@@ -42,7 +53,7 @@ export interface Reading {
   listeners: number;
 }
 
-/** One half-hour line of the report. `listeners` is null when no reading was taken near that time. */
+/** One half-hour line of the report: the highest reading of the half hour that ends at `at`. `listeners` is null when that half hour has no reading. */
 export interface Mark {
   at: number;
   listeners: number | null;
@@ -52,8 +63,9 @@ export interface Summary {
   /** Rounded to a whole person. Null when there is nothing to average. */
   average: number | null;
   /**
-   * What `average` is the average of: the half-hour readings, as the team has
-   * always done it, or every reading when the service was too short to have any.
+   * What `average` is the average of: the half-hour peaks, one per half hour as
+   * the team has always counted, or every reading when the service was too
+   * short to have a half hour.
    */
   basis: "half-hour" | "all" | null;
   /** The highest reading of all, not just of the half-hour ones, and when it was. */
@@ -61,17 +73,18 @@ export interface Summary {
 }
 
 /**
- * The half-hour times the team would have logged, with the reading for each.
+ * The half-hour times the team would have logged, each with the highest
+ * reading of the half hour that ends there: 6:00 is the peak of 5:31 to 6:00.
  *
  * The marks are on the clock's hour and half hour. The first is half an hour
  * after the service's start, where "start" is the scheduled time when Mixlr has
  * one near the real start (a 5:30pm service that went live at 5:24 is still a
  * 5:30 service, first mark 6:00), and the real start otherwise, taken to the
  * nearest half hour. Marks stop at the last reading, and at `until` (now, for a
- * service still on air). Marks from before the
- * first reading are dropped — a service that went live late has no number for
- * them — but a gap in the middle stays, as a mark with no reading, so a hole in
- * the record is visible rather than averaged away.
+ * service still on air). Marks from before the first reading are dropped — a
+ * service that went live late has no number for them — but a half hour in the
+ * middle with no reading at all stays, as a mark with none, so a hole in the
+ * record is visible rather than averaged away.
  */
 export function halfHourMarks(readings: Reading[], startedAt: number, scheduledStart: number | null, until: number = Infinity): Mark[] {
   if (readings.length === 0) return [];
@@ -83,16 +96,18 @@ export function halfHourMarks(readings: Reading[], startedAt: number, scheduledS
   const reference = Math.round(start / HALF_HOUR) * HALF_HOUR;
 
   const marks: Mark[] = [];
-  // `until` is now while the service is on air: a reading at 6:55 must not stand in for a 7:00 that hasn't come.
+  // `until` is now while the service is on air: the half hour to 7:00 is not over at 6:55.
   const stop = Math.min(last + MARK_TOLERANCE_MS, until);
+  const firstSlot = slotOf(first);
   for (let at = reference + HALF_HOUR; at <= stop; at += HALF_HOUR) {
-    if (at < first - MARK_TOLERANCE_MS) continue;
-    let nearest: Reading | null = null;
+    if (at < firstSlot) continue;
+    // By the minute each reading is filed under, so the 6:00 reading (taken a hair after 6:00) closes the half hour to 6:00.
+    let peak: number | null = null;
     for (const r of sorted) {
-      const distance = Math.abs(r.at - at);
-      if (distance <= MARK_TOLERANCE_MS && (nearest === null || distance < Math.abs(nearest.at - at))) nearest = r;
+      const slot = slotOf(r.at);
+      if (slot > at - HALF_HOUR && slot <= at && (peak === null || r.listeners > peak)) peak = r.listeners;
     }
-    marks.push({ at, listeners: nearest ? nearest.listeners : null });
+    marks.push({ at, listeners: peak });
   }
   return marks;
 }
@@ -163,7 +178,7 @@ export function reportClock(ms: number, timeZone?: string): string {
   return `${h % 12 === 0 ? 12 : h % 12}:${String(minutes).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 }
 
-/** "8:00 AM - 8:30 AM = 31": the half hour that ends at the mark, and its reading. */
+/** "8:00 AM - 8:30 AM = 31": the half hour that ends at the mark, and its peak. */
 export function halfHourLine(m: Mark & { listeners: number }, timeZone?: string): string {
   return `${reportClock(m.at - HALF_HOUR, timeZone)} - ${reportClock(m.at, timeZone)} = ${m.listeners}`;
 }

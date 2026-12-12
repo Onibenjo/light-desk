@@ -11,7 +11,7 @@ import {
   type Recorded,
   type RecordedVideo,
 } from "@/db/attendance";
-import { POLL_MS } from "./attendance";
+import { POLL_MS, slotOf, YOUTUBE_POLL_MS } from "./attendance";
 import { fetchChannel, type MixlrResult } from "./mixlr";
 import { fetchLatestVideos, fetchVideos, nextPacificMidnight, youtubeKey, type YouTubeResult, type YouTubeVideo } from "./youtube";
 import { collectCodes, deliverReports, type Bot } from "./attendanceTelegram";
@@ -106,16 +106,22 @@ async function pollYouTube(now: number, look: YouTubeLook): Promise<YouTubeOutco
   return outcomes;
 }
 
+/** YouTube is read on the rounds at :00, :05, :10…, not every minute: see YOUTUBE_POLL_MS. */
+export function youtubeRound(now: number): boolean {
+  return slotOf(now) % YOUTUBE_POLL_MS === 0;
+}
+
 /**
  * One round: look at every branch's Mixlr channel and write down what is
- * there. Run every five minutes by the timer below, or by a scheduler calling
- * POST /api/attendance/tick where no process stays up to hold a timer.
+ * there, and every fifth round YouTube too. Run every minute by the timer
+ * below, or by a scheduler calling POST /api/attendance/tick where no process
+ * stays up to hold a timer.
  *
  * One branch failing (its channel renamed, Mixlr timing out, the database
  * refusing a write) never stops the others, and nothing is thrown: there is
  * nobody to catch it. When Mixlr cannot be reached the branch's open service
- * is left open — "couldn't look" is not "off air", and the next round five
- * minutes on settles it.
+ * is left open — "couldn't look" is not "off air", and the next round a
+ * minute on settles it.
  */
 export async function pollAttendance(
   now: number = Date.now(),
@@ -140,7 +146,7 @@ export async function pollAttendance(
   );
   let youtubeOutcomes: YouTubeOutcome[] = [];
   try {
-    youtubeOutcomes = await pollYouTube(now, youtube);
+    if (youtubeRound(now)) youtubeOutcomes = await pollYouTube(now, youtube);
   } catch (e) {
     console.error("[attendance] YouTube:", e);
   }
@@ -169,15 +175,15 @@ async function sendToTelegram(now: number, bot?: Bot): Promise<void> {
 
 const globalForTimer = globalThis as unknown as { __ldAttendanceTimer?: ReturnType<typeof setTimeout>; __ldAttendanceLoop?: number };
 
-/** Milliseconds from `now` to the next :00, :05, :10… A hair past it, so a timer that fires a millisecond early still lands in the right slot. */
+/** Milliseconds from `now` to the next whole minute. A hair past it, so a timer that fires a millisecond early still lands in the right slot. */
 export function untilNextPoll(now: number): number {
   return POLL_MS - (now % POLL_MS) + 250;
 }
 
 /**
- * Starts the five-minute round inside the server process (called once from
- * src/instrumentation.ts). Rounds are on the clock, not five minutes after
- * boot, so the 6:00 and 6:30 readings are taken at 6:00 and 6:30.
+ * Starts the one-minute round inside the server process (called once from
+ * src/instrumentation.ts). Rounds are on the clock, not a minute after boot,
+ * so the 6:00 and 6:30 readings are taken at 6:00 and 6:30.
  *
  * Each round schedules the next only after it finishes, so a slow round can
  * never overlap itself. The timer is unref'd: it must not keep a process alive
@@ -194,7 +200,7 @@ export function startAttendanceTimer(): void {
     const timer = setTimeout(() => {
       void pollAttendance()
         .then((outcomes) => {
-          // Trouble is logged; the routine (live, off air) is not, or the log is two lines every five minutes forever.
+          // Trouble is logged; the routine (live, off air) is not, or the log is two lines a minute forever.
           for (const o of outcomes) {
             if ("platform" in o) {
               if (o.kind === "unreachable" || o.kind === "failed") console.error(`[attendance] YouTube, branch ${o.branchId}: ${o.reason}`);

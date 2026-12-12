@@ -191,8 +191,8 @@ export const services = sqliteTable(
 /**
  * How many were listening to a service at one moment. `at` is epoch
  * milliseconds as a plain number, because everything done with it is
- * arithmetic. One reading per service per five-minute slot: the unique index
- * `listener_readings_slot` in schemaSql.ts is on an expression, which drizzle's
+ * arithmetic. One reading per service per minute: the unique index
+ * `listener_readings_minute` in schemaSql.ts is on an expression, which drizzle's
  * builder cannot express, and is what lets two pollers run at once safely.
  */
 export const listenerReadings = sqliteTable("listener_readings", {

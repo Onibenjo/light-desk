@@ -140,7 +140,7 @@ export default function TelegramCard({ status: initial, admin, branch }: Props) 
       {status.error && (
         <p className="flex items-start gap-2 rounded-lg border border-warn-line bg-warn-bg px-3 py-2 text-sm text-warn-fg">
           <Icon name="warn" className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="min-w-0 wrap-anywhere">The last report couldn&apos;t be posted: {status.error}. Lightdesk tries again every five minutes.</span>
+          <span className="min-w-0 wrap-anywhere">The last report couldn&apos;t be posted: {status.error}. Lightdesk tries again every minute.</span>
         </p>
       )}
 

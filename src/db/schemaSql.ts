@@ -60,7 +60,6 @@ export const SCHEMA_SQL = `
     id INTEGER PRIMARY KEY AUTOINCREMENT, service_id INTEGER NOT NULL REFERENCES services(id),
     at INTEGER NOT NULL, listeners INTEGER NOT NULL
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS listener_readings_slot ON listener_readings (service_id, (at + 150000) / 300000);
   CREATE TABLE IF NOT EXISTS youtube_figures (
     service_id INTEGER PRIMARY KEY REFERENCES services(id),
     views INTEGER, likes INTEGER, fetched_at INTEGER,
@@ -106,10 +105,14 @@ const ADDED_COLUMNS = [
 /**
  * Indexes over the added columns. Run after the column loop: an old database
  * has no branch_id until then. One active setlist per branch replaces the old
- * one-per-database index.
+ * one-per-database index. One reading per service per minute
+ * (`slotOf`, src/lib/attendance.ts) replaces the old one per five minutes;
+ * readings already stored, five minutes apart, all fit it.
  */
 const POST_COLUMN_SQL = `
   DROP INDEX IF EXISTS setlists_one_active;
+  DROP INDEX IF EXISTS listener_readings_slot;
+  CREATE UNIQUE INDEX IF NOT EXISTS listener_readings_minute ON listener_readings (service_id, (at + 30000) / 60000);
   CREATE UNIQUE INDEX IF NOT EXISTS setlists_one_active_per_branch ON setlists (branch_id) WHERE active = 1;
   CREATE INDEX IF NOT EXISTS messages_branch ON messages (branch_id);
   CREATE INDEX IF NOT EXISTS sent_log_branch_created ON sent_log (branch_id, created_at);
